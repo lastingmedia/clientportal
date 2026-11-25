@@ -5,7 +5,7 @@ import type { User } from "./auth";
 // everything. `built` is false for modules that are planned but not in the app yet: they can't be switched on.
 export const SERVICES = [
   { key: "review", label: "Review", description: "Upload work, collect comments and approvals.", built: true },
-  { key: "projects", label: "Project dashboard", description: "Project stages, dates and deliverables at a glance.", built: false },
+  { key: "projects", label: "Project dashboard", description: "Project stages, dates and deliverables at a glance.", built: true },
   { key: "booking", label: "Studio booking", description: "Book rooms and sessions, pay online.", built: false },
 ] as const;
 

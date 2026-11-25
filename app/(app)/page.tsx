@@ -19,6 +19,7 @@ export default async function Dashboard({ searchParams }: { searchParams: Promis
   if (!user) redirect("/login");
   // a client whose account has no Review service has no projects to show; this becomes their portal home as modules arrive
   if (!hasService(user, "review")) {
+    if (hasService(user, "projects")) redirect("/projects");
     return (
       <>
         <TopBar brand="Lasting Media" />

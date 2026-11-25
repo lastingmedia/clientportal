@@ -106,7 +106,8 @@ export default function ClientView({ client, services, onboarding, members, proj
         {projects.length === 0 ? <p className="badge" style={{ margin: 0 }}>No projects yet. <button className="linkbtn" onClick={() => setDialog("project")}>Create the first one</button></p> : (
           <div className="pgrid">
             {projects.map((p) => <ProjectCard key={p.id} p={p} label={client.name} items={[
-              { label: "Open", icon: "arrow", onSelect: () => router.push(`/project/${p.id}`) },
+              { label: "Open files", icon: "arrow", onSelect: () => router.push(`/project/${p.id}`) },
+              { label: "Dashboard", icon: "grid", onSelect: () => router.push(`/projects/${p.id}`) },
               { label: "Edit details", icon: "edit", onSelect: () => setDialog({ edit: p }) },
               { divider: true },
               { label: p.archived ? "Unarchive" : "Archive", icon: p.archived ? "restore" : "archive", onSelect: async () => { await call(`/api/projects/${p.id}`, "PATCH", { archived: !p.archived }); router.refresh(); } },

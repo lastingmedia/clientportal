@@ -230,6 +230,31 @@ function open() {
     updated_at INTEGER NOT NULL,
     PRIMARY KEY (client_id, step_key)
   )`);
+  // project dashboard: a stage and dates on each project, a deliverables checklist and short status notes from the team
+  if (!has("projects", "stage")) {
+    db.exec("ALTER TABLE projects ADD COLUMN stage TEXT NOT NULL DEFAULT 'planning'");  // planning | in_production | in_review | delivered
+    db.exec("ALTER TABLE projects ADD COLUMN start_date TEXT");                          // YYYY-MM-DD
+    db.exec("ALTER TABLE projects ADD COLUMN due_date TEXT");
+  }
+  db.exec(`CREATE TABLE IF NOT EXISTS deliverables (
+    id TEXT PRIMARY KEY,
+    project_id TEXT NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+    title TEXT NOT NULL,
+    due_date TEXT,
+    status TEXT NOT NULL DEFAULT 'todo',        -- todo | in_progress | ready | approved
+    position INTEGER NOT NULL DEFAULT 0,
+    created_at INTEGER NOT NULL,
+    updated_at INTEGER NOT NULL
+  );
+  CREATE INDEX IF NOT EXISTS deliverables_project ON deliverables(project_id, position);
+  CREATE TABLE IF NOT EXISTS project_updates (
+    id TEXT PRIMARY KEY,
+    project_id TEXT NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+    body TEXT NOT NULL,
+    created_by TEXT NOT NULL,
+    created_at INTEGER NOT NULL
+  );
+  CREATE INDEX IF NOT EXISTS project_updates_project ON project_updates(project_id, created_at);`);
   // marketing consent: opt-in only, recorded with when and where it was given
   if (!has("users", "marketing_opt_in")) {
     db.exec("ALTER TABLE users ADD COLUMN marketing_opt_in INTEGER NOT NULL DEFAULT 0");

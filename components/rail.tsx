@@ -18,7 +18,8 @@ export default function Rail({ email, owner, role, initial, avatarUrl, services 
   return (
     <nav className="rail" aria-label="Main">
       <div className="rail-top">
-        {item("/", "home", review ? "All projects" : "Home", path === "/" || path.startsWith("/project") || path.startsWith("/asset") || path.startsWith("/share"))}
+        {item("/", "home", review ? "All projects" : "Home", path === "/" || path.startsWith("/project/") || path.startsWith("/asset") || path.startsWith("/share"))}
+        {services.includes("projects") && item("/projects", "grid", "Project dashboard", path.startsWith("/projects"))}
         {review && item("/search", "search", "Search", path.startsWith("/search"))}
         <Bell />
         {owner && item("/settings/people", "users", "Team & clients", path.startsWith("/settings/people"))}
