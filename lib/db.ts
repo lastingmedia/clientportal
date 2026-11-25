@@ -219,6 +219,17 @@ function open() {
     PRIMARY KEY (client_id, service)
   )`);
   if (!hadServices) db.prepare("INSERT OR IGNORE INTO client_services (client_id, service, enabled_at) SELECT id, 'review', ? FROM clients WHERE internal = 0").run(Date.now());
+  // onboarding: one row per client and checklist step (the steps themselves are defined in lib/onboarding.ts)
+  db.exec(`CREATE TABLE IF NOT EXISTS onboarding_steps (
+    client_id TEXT NOT NULL REFERENCES clients(id) ON DELETE CASCADE,
+    step_key TEXT NOT NULL,
+    status TEXT NOT NULL DEFAULT 'pending',   -- pending | done
+    answers TEXT,                              -- JSON of the client's answers
+    completed_at INTEGER,
+    completed_by TEXT,
+    updated_at INTEGER NOT NULL,
+    PRIMARY KEY (client_id, step_key)
+  )`);
   // marketing consent: opt-in only, recorded with when and where it was given
   if (!has("users", "marketing_opt_in")) {
     db.exec("ALTER TABLE users ADD COLUMN marketing_opt_in INTEGER NOT NULL DEFAULT 0");

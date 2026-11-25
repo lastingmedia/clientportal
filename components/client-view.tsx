@@ -6,6 +6,7 @@ import ClientDialog from "./client-dialog";
 import { Icon } from "./icons";
 import Menu from "./menu";
 import Modal from "./modal";
+import OnboardingView, { type StepView } from "./onboarding-view";
 import ProjectCard, { type P } from "./project-card";
 import ProjectDetailsDialog, { type ClientOption } from "./project-details-dialog";
 
@@ -15,7 +16,7 @@ const parse = (s: string) => s.split(/[\s,;]+/).filter(Boolean);
 
 // One client: its people (who see every project below) and its projects.
 type Service = { key: string; label: string; description: string; built: boolean; on: boolean };
-export default function ClientView({ client, services, members, projects, others }: { client: Client; services: Service[]; members: Person[]; projects: P[]; others: ClientOption[] }) {
+export default function ClientView({ client, services, onboarding, members, projects, others }: { client: Client; services: Service[]; onboarding: { steps: StepView[]; done: number; total: number }; members: Person[]; projects: P[]; others: ClientOption[] }) {
   const router = useRouter();
   const [dialog, setDialog] = useState<null | "edit" | "project" | { edit: P } | "delete">(null);
   const [emails, setEmails] = useState("");
@@ -65,6 +66,13 @@ export default function ClientView({ client, services, members, projects, others
               </label>
             ))}
           </div>
+        </section>
+      )}
+
+      {!client.internal && onboarding.total > 0 && (
+        <section id="onboarding" className="csec">
+          <div className="csec-head"><h2 className="csec-name">Onboarding</h2><span className="badge">{onboarding.done} of {onboarding.total} complete</span></div>
+          <OnboardingView clientId={client.id} steps={onboarding.steps} admin />
         </section>
       )}
 
