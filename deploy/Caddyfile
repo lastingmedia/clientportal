@@ -1,0 +1,16 @@
+# Caddy obtains and renews the TLS certificate automatically. DOMAIN comes from compose.yaml.
+{$DOMAIN} {
+	encode zstd gzip
+
+	# The app reads uploads into memory and caps them at 25 MB; stop anything bigger at the door.
+	request_body {
+		max_size 30MB
+	}
+
+	reverse_proxy app:3000 {
+		health_uri /api/health
+		health_interval 15s
+		# Caddy sets X-Forwarded-For to the real client address (replacing anything the client sent),
+		# which is what TRUST_PROXY=1 relies on.
+	}
+}

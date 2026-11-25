@@ -1,0 +1,12 @@
+node_modules
+.next
+data
+backups
+.git
+*.log
+.env
+.env.*
+!.env.production.example
+public/pdfjs
+deploy
+docs

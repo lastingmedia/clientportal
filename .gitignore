@@ -1,0 +1,14 @@
+node_modules
+.next
+data
+next-env.d.ts
+public/pdfjs
+backups
+.env.production
+.env.local
+
+# added when git was introduced
+.next-test
+tsconfig.tsbuildinfo
+deploy/lastingmedia.env.production
+deploy/dist/

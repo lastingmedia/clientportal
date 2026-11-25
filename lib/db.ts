@@ -1,0 +1,331 @@
+import Database from "better-sqlite3";
+import crypto from "node:crypto";
+import fs from "node:fs";
+import path from "node:path";
+
+// DATA_DIR is the persistent volume (database, and uploads unless STORAGE=s3).
+export const dataDir = process.env.DATA_DIR ? path.resolve(process.env.DATA_DIR) : path.join(process.cwd(), "data");
+
+const g = globalThis as unknown as { __db?: Database.Database };
+
+function open() {
+  fs.mkdirSync(dataDir, { recursive: true });
+  const db = new Database(path.join(dataDir, "review.db"));
+  db.pragma("journal_mode = WAL");
+  db.pragma("busy_timeout = 5000"); // wait for another process's write lock instead of failing
+  db.pragma("synchronous = NORMAL"); // safe with WAL; far fewer fsyncs
+  db.pragma("foreign_keys = ON");
+  db.exec(`
+    CREATE TABLE IF NOT EXISTS assets (
+      id TEXT PRIMARY KEY,
+      name TEXT NOT NULL,
+      status TEXT NOT NULL DEFAULT 'needs_review',
+      created_at TEXT NOT NULL DEFAULT (datetime('now'))
+    );
+    CREATE TABLE IF NOT EXISTS versions (
+      id TEXT PRIMARY KEY,
+      asset_id TEXT NOT NULL REFERENCES assets(id) ON DELETE CASCADE,
+      number INTEGER NOT NULL,
+      file_name TEXT NOT NULL,
+      mime TEXT NOT NULL,
+      created_at TEXT NOT NULL DEFAULT (datetime('now')),
+      UNIQUE (asset_id, number)
+    );
+    CREATE TABLE IF NOT EXISTS comments (
+      id TEXT PRIMARY KEY,
+      version_id TEXT NOT NULL REFERENCES versions(id) ON DELETE CASCADE,
+      parent_id TEXT REFERENCES comments(id) ON DELETE CASCADE,
+      author TEXT NOT NULL,
+      text TEXT NOT NULL,
+      -- anchor in normalized 0..1 image coordinates; w/h set only for rectangles
+      x REAL, y REAL, w REAL, h REAL,
+      completed INTEGER NOT NULL DEFAULT 0,
+      created_at TEXT NOT NULL DEFAULT (datetime('now'))
+    );
+    CREATE INDEX IF NOT EXISTS comments_version ON comments(version_id);
+    CREATE TABLE IF NOT EXISTS login_tokens (
+      token_hash TEXT PRIMARY KEY,
+      email TEXT NOT NULL,
+      expires_at INTEGER NOT NULL,
+      used_at INTEGER
+    );
+    CREATE TABLE IF NOT EXISTS sessions (
+      token_hash TEXT PRIMARY KEY,
+      email TEXT NOT NULL,
+      expires_at INTEGER NOT NULL
+    );
+    CREATE TABLE IF NOT EXISTS shares (
+      id TEXT PRIMARY KEY,
+      name TEXT NOT NULL,
+      enabled INTEGER NOT NULL DEFAULT 1,
+      expires_at INTEGER,
+      created_by TEXT NOT NULL,
+      created_at TEXT NOT NULL DEFAULT (datetime('now'))
+    );
+    CREATE TABLE IF NOT EXISTS share_assets (
+      share_id TEXT NOT NULL REFERENCES shares(id) ON DELETE CASCADE,
+      asset_id TEXT NOT NULL REFERENCES assets(id) ON DELETE CASCADE,
+      PRIMARY KEY (share_id, asset_id)
+    );
+    CREATE TABLE IF NOT EXISTS share_reviewers (
+      share_id TEXT NOT NULL REFERENCES shares(id) ON DELETE CASCADE,
+      email TEXT NOT NULL,
+      PRIMARY KEY (share_id, email)
+    );
+    CREATE INDEX IF NOT EXISTS share_reviewers_email ON share_reviewers(email);
+    CREATE TABLE IF NOT EXISTS secrets (
+      name TEXT PRIMARY KEY,
+      value TEXT NOT NULL
+    );
+    CREATE TABLE IF NOT EXISTS notification_prefs (
+      email TEXT PRIMARY KEY,
+      frequency TEXT NOT NULL
+    );
+    -- One row per (event, recipient). sent_at is set when handled; outcome says how.
+    CREATE TABLE IF NOT EXISTS notifications (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      recipient TEXT NOT NULL,
+      asset_id TEXT REFERENCES assets(id) ON DELETE CASCADE,        -- null for project-level events
+      project_id TEXT REFERENCES projects(id) ON DELETE CASCADE,    -- set for project-level events
+      type TEXT NOT NULL,            -- comment | reply | status | resolved | reopened | version | project_status
+      actor TEXT NOT NULL,
+      comment_id TEXT,
+      snippet TEXT,
+      detail TEXT,
+      created_at INTEGER NOT NULL,
+      sent_at INTEGER,
+      outcome TEXT,                  -- sent | discarded | failed
+      attempts INTEGER NOT NULL DEFAULT 0
+    );
+    CREATE INDEX IF NOT EXISTS notifications_pending ON notifications(recipient) WHERE sent_at IS NULL;
+    -- coordination between processes that share this database file
+    CREATE TABLE IF NOT EXISTS leases (
+      name TEXT PRIMARY KEY,
+      holder TEXT NOT NULL,
+      expires_at INTEGER NOT NULL
+    );
+    CREATE TABLE IF NOT EXISTS rate_limits (
+      key TEXT NOT NULL,
+      ts INTEGER NOT NULL
+    );
+    CREATE INDEX IF NOT EXISTS rate_limits_key ON rate_limits(key, ts);
+    -- projects > folders > assets (the Frame.io-style hierarchy)
+    CREATE TABLE IF NOT EXISTS projects (
+      id TEXT PRIMARY KEY,
+      name TEXT NOT NULL,
+      archived INTEGER NOT NULL DEFAULT 0,
+      is_default INTEGER NOT NULL DEFAULT 0,   -- the catch-all "Unsorted" project
+      cover_asset_id TEXT,
+      created_by TEXT,
+      created_at TEXT NOT NULL DEFAULT (datetime('now')),
+      updated_at INTEGER NOT NULL DEFAULT 0
+    );
+    CREATE TABLE IF NOT EXISTS folders (
+      id TEXT PRIMARY KEY,
+      project_id TEXT NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+      parent_id TEXT REFERENCES folders(id) ON DELETE CASCADE,
+      name TEXT NOT NULL,
+      created_by TEXT,
+      created_at TEXT NOT NULL DEFAULT (datetime('now'))
+    );
+    CREATE INDEX IF NOT EXISTS folders_project ON folders(project_id, parent_id);
+  `);
+  // additive migrations for databases created before PDF support
+  db.exec("CREATE TABLE IF NOT EXISTS settings (key TEXT PRIMARY KEY, value TEXT NOT NULL)");
+  // accounts: team members and clients sign in with email + password
+  const hadUsers = !!db.prepare("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'users'").get();
+  db.exec(`CREATE TABLE IF NOT EXISTS users (
+    id TEXT PRIMARY KEY,
+    email TEXT NOT NULL UNIQUE,
+    name TEXT,
+    role TEXT NOT NULL,              -- admin | team | client
+    password_hash TEXT,              -- null until they accept their invitation
+    active INTEGER NOT NULL DEFAULT 1,
+    created_by TEXT,
+    created_at TEXT NOT NULL DEFAULT (datetime('now')),
+    last_login INTEGER
+  )`);
+  const has = (table: string, col: string) => (db.prepare(`PRAGMA table_info(${table})`).all() as { name: string }[]).some((c) => c.name === col);
+  if (!has("comments", "page")) db.exec("ALTER TABLE comments ADD COLUMN page INTEGER");
+  if (!has("login_tokens", "purpose")) db.exec("ALTER TABLE login_tokens ADD COLUMN purpose TEXT NOT NULL DEFAULT 'reset'");
+  if (!hadUsers) {
+    // people who were already invited to review become client accounts (they set a password via "Forgot password")
+    const owners = (process.env.OWNER_EMAILS ?? "").split(",").map((e) => e.trim().toLowerCase()).filter(Boolean);
+    const ins = db.prepare("INSERT OR IGNORE INTO users (id, email, role) VALUES (?, ?, 'client')");
+    for (const r of db.prepare("SELECT DISTINCT email FROM share_reviewers").all() as { email: string }[]) if (!owners.includes(r.email)) ins.run(crypto.randomUUID(), r.email);
+  }
+  if (!has("shares", "scope_type")) { db.exec("ALTER TABLE shares ADD COLUMN scope_type TEXT"); db.exec("ALTER TABLE shares ADD COLUMN scope_id TEXT"); }
+  db.exec(`CREATE TABLE IF NOT EXISTS comment_mentions (
+    comment_id TEXT NOT NULL REFERENCES comments(id) ON DELETE CASCADE,
+    email TEXT NOT NULL,
+    label TEXT NOT NULL,
+    PRIMARY KEY (comment_id, email)
+  )`);
+  if (!has("users", "avatar")) db.exec("ALTER TABLE users ADD COLUMN avatar TEXT");
+  if (!has("comments", "internal")) db.exec("ALTER TABLE comments ADD COLUMN internal INTEGER NOT NULL DEFAULT 0");
+  if (!has("assets", "approval_from")) {
+    db.exec("ALTER TABLE assets ADD COLUMN approval_from TEXT");
+    db.exec("ALTER TABLE assets ADD COLUMN approval_by TEXT");
+    db.exec("ALTER TABLE assets ADD COLUMN approval_at INTEGER");
+  }
+  db.exec(`CREATE TABLE IF NOT EXISTS status_history (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    asset_id TEXT NOT NULL REFERENCES assets(id) ON DELETE CASCADE,
+    version INTEGER,
+    from_status TEXT,
+    to_status TEXT NOT NULL,
+    actor TEXT NOT NULL,            -- an email, or 'system' when a new version reset the status
+    created_at INTEGER NOT NULL
+  ); CREATE INDEX IF NOT EXISTS status_history_asset ON status_history(asset_id, created_at);`);
+  if (!has("shares", "allow_download")) {
+    db.exec("ALTER TABLE shares ADD COLUMN allow_download INTEGER NOT NULL DEFAULT 1");
+    db.exec("ALTER TABLE shares ADD COLUMN watermark INTEGER NOT NULL DEFAULT 0");
+  }
+  if (!has("comments", "shape")) { db.exec("ALTER TABLE comments ADD COLUMN shape TEXT"); db.exec("ALTER TABLE comments ADD COLUMN path TEXT"); }
+  if (!has("comments", "edited_at")) db.exec("ALTER TABLE comments ADD COLUMN edited_at INTEGER");
+  db.exec("CREATE TABLE IF NOT EXISTS asset_seen (email TEXT NOT NULL, asset_id TEXT NOT NULL REFERENCES assets(id) ON DELETE CASCADE, seen_at INTEGER NOT NULL, PRIMARY KEY (email, asset_id))");
+  if (!has("users", "totp_secret")) {
+    db.exec("ALTER TABLE users ADD COLUMN totp_secret TEXT");          // encrypted; set while setting up, active once totp_enabled = 1
+    db.exec("ALTER TABLE users ADD COLUMN totp_enabled INTEGER NOT NULL DEFAULT 0");
+    db.exec("ALTER TABLE users ADD COLUMN totp_last INTEGER");         // the last 30-second step accepted, so a code can't be replayed
+    db.exec("ALTER TABLE users ADD COLUMN backup_codes TEXT");         // JSON array of sha256 hashes
+  }
+  // clients: the layer above projects. People who belong to a client see all of its projects.
+  const hadClients = !!db.prepare("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'clients'").get();
+  db.exec(`CREATE TABLE IF NOT EXISTS clients (
+    id TEXT PRIMARY KEY,
+    name TEXT NOT NULL,
+    internal INTEGER NOT NULL DEFAULT 0,   -- the team's own work: never shared with outside people
+    archived INTEGER NOT NULL DEFAULT 0,
+    notes TEXT,
+    created_by TEXT,
+    created_at TEXT NOT NULL DEFAULT (datetime('now')),
+    updated_at INTEGER NOT NULL DEFAULT 0
+  );
+  CREATE UNIQUE INDEX IF NOT EXISTS clients_name ON clients(lower(name));
+  CREATE TABLE IF NOT EXISTS client_members (
+    client_id TEXT NOT NULL REFERENCES clients(id) ON DELETE CASCADE,
+    email TEXT NOT NULL,
+    PRIMARY KEY (client_id, email)
+  );
+  CREATE INDEX IF NOT EXISTS client_members_email ON client_members(email);`);
+  // services: which modules (review, booking, ...) are switched on for each client. Clients that existed before this
+  // table get "review", the only module there was, so nobody loses anything on upgrade.
+  const hadServices = !!db.prepare("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'client_services'").get();
+  db.exec(`CREATE TABLE IF NOT EXISTS client_services (
+    client_id TEXT NOT NULL REFERENCES clients(id) ON DELETE CASCADE,
+    service TEXT NOT NULL,
+    enabled_at INTEGER NOT NULL,
+    PRIMARY KEY (client_id, service)
+  )`);
+  if (!hadServices) db.prepare("INSERT OR IGNORE INTO client_services (client_id, service, enabled_at) SELECT id, 'review', ? FROM clients WHERE internal = 0").run(Date.now());
+  // marketing consent: opt-in only, recorded with when and where it was given
+  if (!has("users", "marketing_opt_in")) {
+    db.exec("ALTER TABLE users ADD COLUMN marketing_opt_in INTEGER NOT NULL DEFAULT 0");
+    db.exec("ALTER TABLE users ADD COLUMN marketing_opt_in_at INTEGER");
+    db.exec("ALTER TABLE users ADD COLUMN marketing_source TEXT");
+  }
+  if (!has("versions", "duration")) db.exec("ALTER TABLE versions ADD COLUMN duration REAL");
+  if (!has("comments", "ts")) db.exec("ALTER TABLE comments ADD COLUMN ts REAL");
+  db.exec(`CREATE TABLE IF NOT EXISTS uploads (
+    id TEXT PRIMARY KEY, email TEXT NOT NULL, name TEXT NOT NULL, size INTEGER NOT NULL, received INTEGER NOT NULL DEFAULT 0,
+    project_id TEXT, folder_id TEXT, asset_id TEXT, created_at INTEGER NOT NULL
+  )`);
+  if (!has("clients", "logo")) db.exec("ALTER TABLE clients ADD COLUMN logo TEXT");
+  if (!has("projects", "client")) db.exec("ALTER TABLE projects ADD COLUMN client TEXT");
+  if (!has("projects", "description")) db.exec("ALTER TABLE projects ADD COLUMN description TEXT");
+  db.exec(`CREATE TABLE IF NOT EXISTS comment_files (
+    id TEXT PRIMARY KEY,
+    comment_id TEXT NOT NULL REFERENCES comments(id) ON DELETE CASCADE,
+    file_name TEXT NOT NULL,        -- storage key (server-generated)
+    original_name TEXT NOT NULL,
+    mime TEXT NOT NULL,
+    size INTEGER NOT NULL,
+    created_at TEXT NOT NULL DEFAULT (datetime('now'))
+  ); CREATE INDEX IF NOT EXISTS comment_files_comment ON comment_files(comment_id);`);
+  if (!has("versions", "pages")) db.exec("ALTER TABLE versions ADD COLUMN pages INTEGER");
+  if (!has("versions", "thumb")) db.exec("ALTER TABLE versions ADD COLUMN thumb TEXT");
+  if (!has("notifications", "claimed_at")) db.exec("ALTER TABLE notifications ADD COLUMN claimed_at INTEGER");
+  if (!has("notifications", "claimed_by")) db.exec("ALTER TABLE notifications ADD COLUMN claimed_by TEXT");
+  // project-level notifications have no asset: rebuild older tables where asset_id was NOT NULL
+  const nInfo = db.prepare("PRAGMA table_info(notifications)").all() as { name: string; notnull: number }[];
+  if (nInfo.find((c) => c.name === "asset_id")?.notnull) {
+    db.exec(`BEGIN;
+      CREATE TABLE notifications_new (
+        id INTEGER PRIMARY KEY AUTOINCREMENT, recipient TEXT NOT NULL,
+        asset_id TEXT REFERENCES assets(id) ON DELETE CASCADE, project_id TEXT REFERENCES projects(id) ON DELETE CASCADE,
+        type TEXT NOT NULL, actor TEXT NOT NULL, comment_id TEXT, snippet TEXT, detail TEXT, created_at INTEGER NOT NULL,
+        sent_at INTEGER, outcome TEXT, attempts INTEGER NOT NULL DEFAULT 0, claimed_at INTEGER, claimed_by TEXT);
+      INSERT INTO notifications_new (id, recipient, asset_id, type, actor, comment_id, snippet, detail, created_at, sent_at, outcome, attempts, claimed_at, claimed_by)
+        SELECT id, recipient, asset_id, type, actor, comment_id, snippet, detail, created_at, sent_at, outcome, attempts, claimed_at, claimed_by FROM notifications;
+      DROP TABLE notifications;
+      ALTER TABLE notifications_new RENAME TO notifications;
+      CREATE INDEX IF NOT EXISTS notifications_pending ON notifications(recipient) WHERE sent_at IS NULL;
+      COMMIT;`);
+  }
+  if (!has("notifications", "read_at")) {
+    // the in-app bell: what existed before it was introduced counts as already read
+    db.exec("ALTER TABLE notifications ADD COLUMN read_at INTEGER");
+    db.exec("UPDATE notifications SET read_at = created_at");
+  }
+  db.exec("CREATE INDEX IF NOT EXISTS notifications_inbox ON notifications(recipient, created_at)");
+  if (!has("projects", "status")) db.exec("ALTER TABLE projects ADD COLUMN status TEXT NOT NULL DEFAULT 'active'");
+  if (!has("assets", "project_id")) db.exec("ALTER TABLE assets ADD COLUMN project_id TEXT");
+  if (!has("assets", "folder_id")) db.exec("ALTER TABLE assets ADD COLUMN folder_id TEXT");
+  if (!has("assets", "created_by")) db.exec("ALTER TABLE assets ADD COLUMN created_by TEXT");
+  if (!has("assets", "updated_at")) db.exec("ALTER TABLE assets ADD COLUMN updated_at INTEGER");
+  if (!has("assets", "deleted_at")) db.exec("ALTER TABLE assets ADD COLUMN deleted_at INTEGER"); // soft delete: "Recently Deleted"
+  if (!has("versions", "size")) db.exec("ALTER TABLE versions ADD COLUMN size INTEGER");
+  db.exec("CREATE INDEX IF NOT EXISTS assets_project ON assets(project_id, folder_id)");
+
+  // Assets that predate projects land in one catch-all project, and get an activity time from their creation date.
+  const orphans = (db.prepare("SELECT COUNT(*) AS n FROM assets WHERE project_id IS NULL").get() as { n: number }).n;
+  if (orphans) {
+    let def = db.prepare("SELECT id FROM projects WHERE is_default = 1").get() as { id: string } | undefined;
+    if (!def) {
+      def = { id: crypto.randomUUID() };
+      db.prepare("INSERT INTO projects (id, name, is_default, updated_at) VALUES (?, 'Unsorted', 1, ?)").run(def.id, Date.now());
+    }
+    db.prepare("UPDATE assets SET project_id = ? WHERE project_id IS NULL").run(def.id);
+  }
+  if (!has("projects", "client_id")) db.exec("ALTER TABLE projects ADD COLUMN client_id TEXT REFERENCES clients(id)");
+  if (!hadClients) {
+    // first start with clients: the free-text "client" labels become real clients, and everything without one
+    // goes to the team's internal client, which is never shared. Nothing becomes visible to anyone new.
+    const site = (db.prepare("SELECT value FROM settings WHERE key = 'workspace_name'").get() as { value: string } | undefined)?.value || process.env.WORKSPACE_NAME || "Lasting Media";
+    const internalId = crypto.randomUUID();
+    db.prepare("INSERT INTO clients (id, name, internal, updated_at) VALUES (?, ?, 1, ?)").run(internalId, `${site} Internal`, Date.now());
+    const seen = new Map<string, string>();
+    for (const p of db.prepare("SELECT id, TRIM(client) AS c FROM projects WHERE client IS NOT NULL AND TRIM(client) != ''").all() as { id: string; c: string }[]) {
+      const key = p.c.toLowerCase();
+      let cid = seen.get(key);
+      if (!cid) {
+        cid = crypto.randomUUID(); seen.set(key, cid);
+        const name = key === `${site} internal`.toLowerCase() ? `${p.c} (client)` : p.c;
+        db.prepare("INSERT INTO clients (id, name, updated_at) VALUES (?, ?, ?)").run(cid, name, Date.now());
+      }
+      db.prepare("UPDATE projects SET client_id = ? WHERE id = ?").run(cid, p.id);
+    }
+    db.prepare("UPDATE projects SET client_id = ? WHERE client_id IS NULL").run(internalId);
+    db.exec("UPDATE projects SET client = (SELECT name FROM clients c WHERE c.id = projects.client_id)");
+  }
+  db.exec("UPDATE assets SET updated_at = CAST(strftime('%s', created_at) AS INTEGER) * 1000 WHERE updated_at IS NULL");
+  return db;
+}
+
+// Opened on first use so build-time module evaluation never touches the file.
+export const db = new Proxy({} as Database.Database, {
+  get(_, prop) {
+    const real = (g.__db ??= open());
+    const v = real[prop as keyof Database.Database];
+    return typeof v === "function" ? v.bind(real) : v;
+  },
+});
+
+// Flush and release the database file; called on shutdown so WAL contents are checkpointed.
+export function closeDb() {
+  const real = g.__db;
+  if (!real) return;
+  try { real.pragma("wal_checkpoint(TRUNCATE)"); real.close(); } catch {}
+  g.__db = undefined;
+}

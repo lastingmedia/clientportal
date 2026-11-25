@@ -1,0 +1,46 @@
+# Single host: the app, a TLS-terminating reverse proxy (Caddy gets and renews certificates itself),
+# and a daily backup job. See docs/DEPLOY.md. Not run on the development machine (no Docker): review it,
+# then `docker compose up -d --build`.
+services:
+  app:
+    build: .
+    restart: unless-stopped
+    env_file: .env.production
+    environment:
+      DATA_DIR: /data
+      TRUST_PROXY: "1" # Caddy sits directly in front and sets X-Forwarded-For itself
+    volumes:
+      - review-data:/data
+    stop_grace_period: 20s # lets the worker release its lease and SQLite checkpoint
+    expose: ["3000"]
+
+  caddy:
+    image: caddy:2
+    restart: unless-stopped
+    environment:
+      DOMAIN: ${DOMAIN:?set DOMAIN in your shell or a .env file next to compose.yaml}
+    ports: ["80:80", "443:443"]
+    volumes:
+      - ./deploy/Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy-data:/data
+      - caddy-config:/config
+    depends_on:
+      app: { condition: service_healthy }
+
+  backup:
+    build: .
+    restart: unless-stopped
+    env_file: .env.production
+    environment: { DATA_DIR: /data }
+    # daily online backup, verified, gzip'd, newest 14 kept. Copy /backups OFF this host (see docs/DEPLOY.md).
+    entrypoint: ["sh", "-c", "while true; do node scripts/backup.mjs --dir /backups --keep 14 --gzip || echo 'backup failed'; sleep 86400; done"]
+    volumes:
+      - review-data:/data # read-write: SQLite needs to open its -shm file even to read
+      - review-backups:/backups
+    depends_on: [app]
+
+volumes:
+  review-data:
+  review-backups:
+  caddy-data:
+  caddy-config:

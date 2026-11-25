@@ -1,0 +1,30 @@
+# systemd unit for running the standalone build directly on a Linux host (no Docker). Untested example.
+# Install the built bundle to /opt/review (server.js, node_modules, .next, public, scripts) and put your
+# settings in /etc/review.env (same variables as .env.production.example).
+[Unit]
+Description=Review (graphics review tool)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+User=review
+Group=review
+WorkingDirectory=/opt/review
+EnvironmentFile=/etc/review.env
+Environment=NODE_ENV=production PORT=3000 HOSTNAME=127.0.0.1 DATA_DIR=/var/lib/review
+ExecStart=/usr/bin/node server.js
+Restart=always
+RestartSec=3
+KillSignal=SIGTERM
+TimeoutStopSec=20
+
+# sandboxing: the process can only write its own data directory
+NoNewPrivileges=true
+ProtectSystem=strict
+ProtectHome=true
+PrivateTmp=true
+ReadWritePaths=/var/lib/review
+StateDirectory=review
+
+[Install]
+WantedBy=multi-user.target
