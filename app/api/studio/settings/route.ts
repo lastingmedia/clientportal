@@ -3,13 +3,13 @@ import { getStudioSettings, saveStudioSettings } from "@/lib/studio/setup";
 import { studioTz } from "@/lib/studio/time";
 
 export async function GET(req: Request) {
-  const g = await guard(req, { owner: true });
+  const g = await guard(req, { admin: true });
   if ("error" in g) return g.error;
   return json({ ...getStudioSettings(), timezone: studioTz() });
 }
 
 export async function PUT(req: Request) {
-  const g = await guard(req, { write: true, owner: true });
+  const g = await guard(req, { write: true, admin: true });
   if ("error" in g) return g.error;
   const b = await req.json().catch(() => ({}));
   const r = saveStudioSettings(b && typeof b === "object" ? b : {});

@@ -22,12 +22,13 @@ export function appBase(req: Request): string | null {
 
 type Result = { user: User } | { error: NextResponse };
 
-// Authenticate; `write` also enforces the same-origin check; `owner` restricts to owners.
-export async function guard(req: Request, opts: { write?: boolean; owner?: boolean } = {}): Promise<Result> {
+// Authenticate; `write` also enforces the same-origin check; `owner` restricts to the team; `admin` to admins only.
+export async function guard(req: Request, opts: { write?: boolean; owner?: boolean; admin?: boolean } = {}): Promise<Result> {
   if (opts.write && !sameOrigin(req)) return { error: json({ error: "forbidden" }, 403) };
   const user = await currentUser();
   if (!user) return { error: json({ error: "unauthorized" }, 401) };
   if (opts.owner && !user.owner) return { error: json({ error: "forbidden" }, 403) };
+  if (opts.admin && !user.admin) return { error: json({ error: "forbidden" }, 403) };
   return { user };
 }
 

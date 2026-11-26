@@ -131,6 +131,7 @@ export function abandonStaleHolds(): number {
 
 export type BookingFull = BookingRow & {
   booking_type: string; client_id: string | null; client_name: string; client_email: string; client_phone: string; amount_due_cents: number; deposit_cents: number;
+  notes: string; show_title: string; show_description: string; attendee_count: number;
   hold_expires_at: string | null; manage_token: string; stripe_customer_id: string | null; stripe_payment_intent_id: string | null; stripe_payment_method_id: string | null; balance_due_at: string | null; payment_flag: string;
 };
 export const loadBooking = (id: number) => db.prepare("SELECT * FROM studio_bookings WHERE id = ?").get(id) as BookingFull | undefined;

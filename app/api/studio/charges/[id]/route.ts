@@ -6,7 +6,7 @@ import { bookingWithPayments } from "@/lib/studio/checkout";
 // { action: "void" } stops chasing an unpaid one (settled another way, or written off).
 export async function POST(req: Request, { params }: { params: Promise<{ id: string }> }) {
   const id = Number((await params).id);
-  const g = await guard(req, { write: true, owner: true });
+  const g = await guard(req, { write: true, admin: true });
   if ("error" in g) return g.error;
   const c = getCharge(id);
   if (!c) return json({ error: "not found" }, 404);

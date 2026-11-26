@@ -1,5 +1,5 @@
 import { db } from "../db";
-import { ownerEmails } from "../auth";
+import { adminEmails } from "../auth";
 import { log } from "../log";
 import { sendMail } from "../mail";
 import { baseUrl } from "../notify";
@@ -20,8 +20,10 @@ export const when = (start: string, end: string) => {
 };
 const roomName = (b: B) => getRoom(b.room_id)?.name ?? "the studio";
 const safe = (what: string, p: Promise<unknown>) => p.catch((e) => log.error(`studio mail failed: ${what}`, e));
-// an admin can be listed twice (in OWNER_EMAILS and as an account), so each address is mailed once
-const team = (subject: string, text: string) => Promise.all([...new Set(ownerEmails().map((e) => e.toLowerCase()))].map((to) => sendMail(to, subject, text)));
+// Studio admins (the people who manage bookings and money), not every team member. An admin can be listed twice (in OWNER_EMAILS and as an
+// account), so each address is mailed once.
+const admins = () => [...new Set([...adminEmails(), ...(db.prepare("SELECT email FROM users WHERE role = 'admin' AND active = 1").all() as { email: string }[]).map((r) => r.email)].map((e) => e.toLowerCase()))];
+const team = (subject: string, text: string) => Promise.all(admins().map((to) => sendMail(to, subject, text)));
 
 // A problem the team should know about (a failed payment job, a bad webhook). Throttled to one email per kind every 6 hours.
 export function alert(key: string, subject: string, body: string) {
@@ -75,7 +77,24 @@ export function chargeEscalated(chargeId: number) {
   const c = charge(chargeId); const b = c && booking(c.booking_id); if (!c || !b) return;
   void safe("escalation", team(`Unpaid after ${c.reminders_sent} reminders: ${b.client_name}, ${dollars(c.amount_cents)}`, `${b.client_name} (${b.client_email}) still hasn't paid the ${label(c.charge_type)} of ${dollars(c.amount_cents)} for ${roomName(b)}, ${when(b.start_at, b.end_at)}, after ${c.reminders_sent} reminders. It needs a personal follow-up, or void the charge if it was settled another way.\n\n${baseUrl() ?? ""}/studio`));
 }
+// "2x Extra mic $50.00; Overtime (30 min past booked end) $150.00" from the ledger row's line items
+const itemised = (id: number): string[] => {
+  try {
+    const raw = (db.prepare("SELECT line_items FROM studio_charges WHERE id = ?").get(id) as { line_items: string | null } | undefined)?.line_items;
+    return (JSON.parse(raw ?? "[]") as { name: string; qty: number; amount_cents: number }[]).map((i) => `  ${i.qty > 1 ? `${i.qty} x ` : ""}${i.name}: ${dollars(i.amount_cents)}`);
+  } catch { return []; }
+};
 export function chargeReceipt(chargeId: number) {
   const c = charge(chargeId); const b = c && booking(c.booking_id); if (!c || !b || c.charge_type === "deposit" || c.charge_type === "full") return; // checkout is covered by the confirmation
-  void safe("receipt", sendMail(b.client_email, `Receipt: ${dollars(c.amount_cents)} for your ${roomName(b)} session`, `Hi ${b.client_name.split(" ")[0]},\n\nWe received your payment of ${dollars(c.amount_cents)} (${label(c.charge_type)}) for ${roomName(b)}, ${when(b.start_at, b.end_at)}. Thank you.`));
+  const lines = itemised(c.id);
+  void safe("receipt", sendMail(b.client_email, `Receipt: ${dollars(c.amount_cents)} for your ${roomName(b)} session`, `Hi ${b.client_name.split(" ")[0]},\n\nWe received your payment of ${dollars(c.amount_cents)} (${label(c.charge_type)}) for ${roomName(b)}, ${when(b.start_at, b.end_at)}.${lines.length ? `\n\n${lines.join("\n")}` : ""}\n\nThank you.`));
+}
+
+// The once-a-day list for the team of everything charged at close-out.
+export function dailySummary(date: string, chargeIds: number[]) {
+  const rows = chargeIds.map((id) => { const c = charge(id); const b = c && booking(c.booking_id); return c && b ? { c, b } : null; }).filter((x): x is { c: C; b: B } => !!x);
+  if (!rows.length) return;
+  const total = rows.reduce((t, r) => t + r.c.amount_cents, 0);
+  const out = rows.map(({ c, b }) => `${b.client_name}, ${roomName(b)}, ${when(b.start_at, b.end_at)}\n  ${dollars(c.amount_cents)} (${label(c.charge_type)}): ${(db.prepare("SELECT status FROM studio_charges WHERE id = ?").get(c.id) as { status: string }).status}${itemised(c.id).length ? `\n${itemised(c.id).join("\n")}` : ""}`);
+  void safe("daily summary", team(`Close-out charges for ${date}: ${dollars(total)}`, `${rows.length} close-out ${rows.length === 1 ? "charge" : "charges"} today, ${dollars(total)} in all.\n\n${out.join("\n\n")}\n\n${baseUrl() ?? ""}/studio`));
 }

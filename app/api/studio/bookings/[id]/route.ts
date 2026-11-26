@@ -5,7 +5,7 @@ import { bookingWithPayments, cancelAndRefund } from "@/lib/studio/checkout";
 
 export async function GET(req: Request, { params }: { params: Promise<{ id: string }> }) {
   const id = Number((await params).id);
-  const g = await guard(req, { owner: true });
+  const g = await guard(req, { admin: true });
   if ("error" in g) return g.error;
   const b = bookingWithPayments(id);
   return b ? json({ ...b, freeEngineerIds: freeEngineerIds(id), charges: chargesFor(id).map((c) => ({ id: c.id, type: c.charge_type, description: describe(c), amountCents: c.amount_cents, status: c.status, refundedCents: c.refunded_cents, paidVia: c.paid_via, failureMessage: c.failure_message, paymentLinkUrl: c.payment_link_url, remindersSent: c.reminders_sent })) }) : json({ error: "not found" }, 404);
@@ -14,7 +14,7 @@ export async function GET(req: Request, { params }: { params: Promise<{ id: stri
 // { action: "cancel", forceRefund? } | { action: "reschedule", startAt } | { action: "reassign", engineerId }
 export async function PATCH(req: Request, { params }: { params: Promise<{ id: string }> }) {
   const id = Number((await params).id);
-  const g = await guard(req, { write: true, owner: true });
+  const g = await guard(req, { write: true, admin: true });
   if ("error" in g) return g.error;
   const b = await req.json().catch(() => ({}));
   const by = g.user.email;

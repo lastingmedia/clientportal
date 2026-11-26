@@ -372,6 +372,22 @@ function open() {
     ["consent_at", "INTEGER"], ["consent_ip", "TEXT NOT NULL DEFAULT ''"], ["consent_version", "TEXT NOT NULL DEFAULT ''"],
   ] as const) if (!has("studio_bookings", col)) db.exec(`ALTER TABLE studio_bookings ADD COLUMN ${col} ${ddl}`);
   db.exec("CREATE INDEX IF NOT EXISTS studio_bookings_balance ON studio_bookings(balance_charge_status, balance_due_at)");
+  // close-out (phase 2b): the add-on catalog, and previews held server-side so "Charge card" can only charge exactly what was previewed
+  db.exec(`CREATE TABLE IF NOT EXISTS studio_addons (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    name TEXT NOT NULL,
+    description TEXT NOT NULL DEFAULT '',
+    price_cents INTEGER NOT NULL DEFAULT 0,
+    active INTEGER NOT NULL DEFAULT 1,
+    sort_order INTEGER NOT NULL DEFAULT 0
+  );
+  CREATE TABLE IF NOT EXISTS studio_closeout_previews (
+    token TEXT PRIMARY KEY,
+    booking_id INTEGER NOT NULL REFERENCES studio_bookings(id) ON DELETE CASCADE,
+    user_email TEXT NOT NULL,
+    built TEXT NOT NULL,
+    created_at INTEGER NOT NULL
+  );`);
   // marketing consent: opt-in only, recorded with when and where it was given
   if (!has("users", "marketing_opt_in")) {
     db.exec("ALTER TABLE users ADD COLUMN marketing_opt_in INTEGER NOT NULL DEFAULT 0");

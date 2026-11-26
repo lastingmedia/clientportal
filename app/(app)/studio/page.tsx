@@ -2,6 +2,7 @@ import { redirect } from "next/navigation";
 import StudioView from "@/components/studio-view";
 import TopBar from "@/components/topbar";
 import { currentUser } from "@/lib/auth";
+import { studioRole } from "@/lib/studio/access";
 import { db } from "@/lib/db";
 import { listBookingsWithPayments } from "@/lib/studio/checkout";
 import { listEngineers, listRooms } from "@/lib/studio/setup";
@@ -13,7 +14,7 @@ export const dynamic = "force-dynamic";
 export default async function StudioPage({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
   const user = await currentUser();
   if (!user) redirect(`/login?next=${encodeURIComponent("/studio")}`);
-  if (!user.owner) redirect("/");
+  if (!user.admin) redirect(studioRole(user) === "engineer" ? "/studio/today" : "/");
   const closed = (await searchParams).closed === "1";
   const today = todayLocal();
   const clients = db.prepare("SELECT id, name FROM clients WHERE internal = 0 AND archived = 0 ORDER BY lower(name)").all() as { id: string; name: string }[];

@@ -4,7 +4,7 @@ import { normDate } from "@/lib/studio/time";
 
 // Open times for a studio. `audience=public` previews exactly what a customer would be offered; `staff` is the team's view.
 export async function GET(req: Request) {
-  const g = await guard(req, { owner: true });
+  const g = await guard(req, { admin: true });
   if ("error" in g) return g.error;
   const q = new URL(req.url).searchParams;
   const roomId = Number(q.get("roomId"));

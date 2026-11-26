@@ -4,6 +4,7 @@ import { currentUser } from "@/lib/auth";
 import { requireTeam2fa } from "@/lib/settings";
 import { userServices } from "@/lib/services";
 import { onboardingPending } from "@/lib/onboarding";
+import { studioRole } from "@/lib/studio/access";
 
 // Everything behind sign-in shares this frame: the navigation rail on the left, the page on the right.
 export default async function AppLayout({ children }: { children: React.ReactNode }) {
@@ -13,7 +14,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
   const pending = onboardingPending(user);
   return (
     <div className="app">
-      <Rail email={user.email} owner={user.owner} role={user.admin ? "Admin" : user.owner ? "Team member" : "Client"} initial={(user.email[0] ?? "?").toUpperCase()} avatarUrl={user.avatarUrl} services={userServices(user)} />
+      <Rail email={user.email} owner={user.owner} role={user.admin ? "Admin" : user.owner ? "Team member" : "Client"} initial={(user.email[0] ?? "?").toUpperCase()} avatarUrl={user.avatarUrl} services={userServices(user)} studio={studioRole(user)} />
       <div className="main">
         {user.owner && !user.twoFactor && requireTeam2fa() && <div className="banner">Your team asks everyone to use two-factor sign-in. <Link href="/settings">Set it up in Settings</Link></div>}
         {pending > 0 && <div className="banner">Finish setting up your account: {pending} {pending === 1 ? "step" : "steps"} left. <Link href="/onboarding">Continue</Link></div>}

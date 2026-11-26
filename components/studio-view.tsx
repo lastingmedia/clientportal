@@ -68,6 +68,7 @@ export default function StudioView({ rooms, engineers, bookings, clients, showCl
       <div className="client-head">
         <div><h1>Studio</h1><p className="badge" style={{ margin: "4px 0 0" }}>Times are studio time ({timezone.replace("_", " ")}).</p></div>
         <span className="spacer" />
+        <Link href="/studio/today" className="btn-like btn-ico">Today&apos;s sessions</Link>
         <Link href="/studio/setup" className="btn-like btn-ico"><Icon name="settings" size={16} />Set up studios</Link>
         <button className="primary btn-ico" disabled={noSetup} onClick={() => setAdding((v) => !v)}><Icon name="plus" size={16} />New booking</button>
       </div>

@@ -1,13 +1,14 @@
 "use client";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
+import type { Addon } from "@/lib/studio/closeout";
 import type { Blackout, Engineer, Room, Rule } from "@/lib/studio/setup";
 import { Icon } from "./icons";
 
 const DAYS = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
 const money = (c: number) => (c / 100).toFixed(2);
 const cents = (s: string) => Math.round(Number(s.replace(/[$,\s]/g, "")) * 100);
-type Settings = { bufferMinutes: number; holdMinutes: number; cancellationCutoffHours: number; reminderCount: number; reminderIntervalHours: number; overtimeRateCents: number; overtimeThresholdMinutes: number };
+type Settings = { bufferMinutes: number; holdMinutes: number; cancellationCutoffHours: number; reminderCount: number; reminderIntervalHours: number; overtimeRateCents: number; overtimeThresholdMinutes: number; closeoutSanityCents: number; dailySummaryHour: number };
 export type StripeStatus = { configured: boolean; publishable: boolean; testMode: boolean; webhookSecret: boolean; webhookUrl: string };
 
 async function api(url: string, method: string, body?: object): Promise<{ ok: boolean; data: Record<string, unknown> }> {
@@ -17,7 +18,7 @@ async function api(url: string, method: string, body?: object): Promise<{ ok: bo
 }
 
 // Where the studio is set up: opening rules, studios and their weekly hours, engineers, and blackout dates.
-export default function StudioSetupView({ rooms, engineers, blackouts, settings, timezone, stripe }: { rooms: Room[]; engineers: Engineer[]; blackouts: Blackout[]; settings: Settings; timezone: string; stripe: StripeStatus }) {
+export default function StudioSetupView({ rooms, engineers, blackouts, settings, timezone, stripe, addons }: { rooms: Room[]; engineers: Engineer[]; blackouts: Blackout[]; settings: Settings; timezone: string; stripe: StripeStatus; addons: Addon[] }) {
   return (
     <>
       <div className="client-head"><div><h1>Studio setup</h1><p className="badge" style={{ margin: "4px 0 0" }}>Everything here uses studio time ({timezone.replace("_", " ")}).</p></div></div>
@@ -35,6 +36,13 @@ export default function StudioSetupView({ rooms, engineers, blackouts, settings,
         <div style={{ display: "grid", gap: 8, maxWidth: 860 }}>
           {engineers.map((e) => <EngineerCard key={e.id} engineer={e} rooms={rooms} />)}
           <EngineerCard rooms={rooms} />
+        </div>
+      </section>
+      <section className="csec">
+        <div className="csec-head"><h2 className="csec-name">Add-ons</h2><span className="badge">What engineers can add to a session at close-out, charged to the card on file.</span></div>
+        <div style={{ display: "grid", gap: 8, maxWidth: 860 }}>
+          {addons.map((a) => <AddonRow key={a.id} addon={a} />)}
+          <AddonRow />
         </div>
       </section>
       <section className="csec">
@@ -62,7 +70,7 @@ function useSave() {
 const Msg = ({ err, note }: { err: string; note: string }) => <>{note && <span className="badge" role="status">{note}</span>}{err && <span className="err" role="alert">{err}</span>}</>;
 
 function SettingsCard({ settings }: { settings: Settings }) {
-  const [s, setS] = useState({ bufferMinutes: String(settings.bufferMinutes), holdMinutes: String(settings.holdMinutes), cancellationCutoffHours: String(settings.cancellationCutoffHours), reminderCount: String(settings.reminderCount), reminderIntervalHours: String(settings.reminderIntervalHours), overtimeRate: (settings.overtimeRateCents / 100).toFixed(2), overtimeThresholdMinutes: String(settings.overtimeThresholdMinutes) });
+  const [s, setS] = useState({ bufferMinutes: String(settings.bufferMinutes), holdMinutes: String(settings.holdMinutes), cancellationCutoffHours: String(settings.cancellationCutoffHours), reminderCount: String(settings.reminderCount), reminderIntervalHours: String(settings.reminderIntervalHours), overtimeRate: (settings.overtimeRateCents / 100).toFixed(2), overtimeThresholdMinutes: String(settings.overtimeThresholdMinutes), closeoutSanity: (settings.closeoutSanityCents / 100).toFixed(2), dailySummaryHour: String(settings.dailySummaryHour) });
   const { busy, err, note, run } = useSave();
   const field = (k: keyof typeof s, label: string, help: string) => (
     <label className="field" style={{ flex: "1 1 200px" }}><span>{label}</span><input inputMode="numeric" value={s[k]} onChange={(e) => setS({ ...s, [k]: e.target.value })} /><span className="badge">{help}</span></label>
@@ -70,7 +78,7 @@ function SettingsCard({ settings }: { settings: Settings }) {
   return (
     <section className="csec">
       <div className="csec-head"><h2 className="csec-name">Booking rules</h2></div>
-      <form className="vrow" style={{ display: "block", padding: 16, maxWidth: 860 }} onSubmit={(e) => { e.preventDefault(); run(() => api("/api/studio/settings", "PUT", { bufferMinutes: Number(s.bufferMinutes), holdMinutes: Number(s.holdMinutes), cancellationCutoffHours: Number(s.cancellationCutoffHours), reminderCount: Number(s.reminderCount), reminderIntervalHours: Number(s.reminderIntervalHours), overtimeRateCents: Math.round(Number(s.overtimeRate.replace(/[$,\s]/g, "")) * 100), overtimeThresholdMinutes: Number(s.overtimeThresholdMinutes) })); }}>
+      <form className="vrow" style={{ display: "block", padding: 16, maxWidth: 860 }} onSubmit={(e) => { e.preventDefault(); run(() => api("/api/studio/settings", "PUT", { bufferMinutes: Number(s.bufferMinutes), holdMinutes: Number(s.holdMinutes), cancellationCutoffHours: Number(s.cancellationCutoffHours), reminderCount: Number(s.reminderCount), reminderIntervalHours: Number(s.reminderIntervalHours), overtimeRateCents: Math.round(Number(s.overtimeRate.replace(/[$,\s]/g, "")) * 100), overtimeThresholdMinutes: Number(s.overtimeThresholdMinutes), closeoutSanityCents: Math.round(Number(s.closeoutSanity.replace(/[$,\s]/g, "")) * 100), dailySummaryHour: Number(s.dailySummaryHour) })); }}>
         <div style={{ display: "flex", gap: 14, flexWrap: "wrap" }}>
           {field("bufferMinutes", "Buffer after every session (minutes)", "Blocks the studio and the engineer after each booking.")}
           {field("holdMinutes", "Checkout hold (minutes)", "How long a customer's slot is held while they pay.")}
@@ -81,6 +89,8 @@ function SettingsCard({ settings }: { settings: Settings }) {
           {field("overtimeThresholdMinutes", "Overtime starts after (minutes)", "Minutes into an extra hour before it is charged.")}
           {field("reminderCount", "Unpaid-charge reminders", "Sent to the customer, then the team is told.")}
           {field("reminderIntervalHours", "Hours between reminders", "")}
+          {field("closeoutSanity", "Re-type the total over ($)", "At close-out, a charge above this must be re-entered to confirm.")}
+          {field("dailySummaryHour", "Daily close-out summary at (hour, 0-23)", "One email listing the day's close-out charges.")}
         </div>
         <div style={{ marginTop: 12, display: "flex", gap: 10, alignItems: "center" }}><button className="primary" disabled={busy}>Save</button><Msg err={err} note={note} /></div>
       </form>
@@ -221,5 +231,24 @@ function PaymentsCard({ s }: { s: StripeStatus }) {
         {s.publishable && s.webhookSecret ? <p className="badge" style={{ margin: "8px 0 0" }}>Customers can book at <a href="/book" style={{ textDecoration: "underline" }}>/book</a>, once a studio is marked &quot;Open to customers&quot;.</p> : <p className="badge" style={{ margin: "8px 0 0" }}>Online booking stays switched off until all three are set.</p>}
       </div>
     </section>
+  );
+}
+
+function AddonRow({ addon }: { addon?: Addon }) {
+  const blank = { name: "", price: "0.00", description: "", active: true, sortOrder: "0" };
+  const [f, setF] = useState(addon ? { name: addon.name, price: money(addon.priceCents), description: addon.description, active: addon.active, sortOrder: String(addon.sortOrder) } : blank);
+  const { busy, err, note, run } = useSave();
+  return (
+    <form className="vrow" style={{ display: "block", padding: 12, marginBottom: 0, opacity: addon && !addon.active ? 0.6 : 1 }}
+      onSubmit={async (e) => { e.preventDefault(); const ok = await run(() => api(addon ? `/api/studio/addons/${addon.id}` : "/api/studio/addons", addon ? "PATCH" : "POST", { name: f.name, priceCents: cents(f.price), description: f.description, active: f.active, sortOrder: Number(f.sortOrder) }), addon ? "Saved" : "Add-on added"); if (ok && !addon) setF(blank); }}>
+      <div style={{ display: "flex", gap: 10, flexWrap: "wrap", alignItems: "flex-end" }}>
+        <label className="field" style={{ flex: "1 1 180px" }}><span>{addon ? "Name" : "New add-on"}</span><input value={f.name} maxLength={120} onChange={(e) => setF({ ...f, name: e.target.value })} placeholder="Name" /></label>
+        <label className="field" style={{ width: 110 }}><span>Price ($)</span><input inputMode="decimal" value={f.price} onChange={(e) => setF({ ...f, price: e.target.value })} /></label>
+        <label className="field" style={{ flex: "2 1 220px" }}><span>Description</span><input value={f.description} maxLength={255} onChange={(e) => setF({ ...f, description: e.target.value })} /></label>
+        <label style={{ display: "inline-flex", gap: 6, alignItems: "center", fontSize: 13, paddingBottom: 8 }}><input type="checkbox" checked={f.active} onChange={(e) => setF({ ...f, active: e.target.checked })} /> Active</label>
+        <button className="primary" disabled={busy || !f.name.trim()}>{addon ? "Save" : "Add"}</button>
+      </div>
+      <div style={{ marginTop: 6 }}><Msg err={err} note={note} /></div>
+    </form>
   );
 }

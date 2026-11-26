@@ -4,7 +4,7 @@ import { bookingWithPayments, listBookingsWithPayments } from "@/lib/studio/chec
 import { normDate } from "@/lib/studio/time";
 
 export async function GET(req: Request) {
-  const g = await guard(req, { owner: true });
+  const g = await guard(req, { admin: true });
   if ("error" in g) return g.error;
   const q = new URL(req.url).searchParams;
   const from = q.get("from") ? normDate(q.get("from")) : undefined, to = q.get("to") ? normDate(q.get("to")) : undefined;
@@ -15,7 +15,7 @@ export async function GET(req: Request) {
 
 // A booking entered by the team. Claims the studio and an engineer under the write transaction, so it can't double-book.
 export async function POST(req: Request) {
-  const g = await guard(req, { write: true, owner: true });
+  const g = await guard(req, { write: true, admin: true });
   if ("error" in g) return g.error;
   const b = await req.json().catch(() => ({}));
   const r = createWalkin(b && typeof b === "object" ? b : {}, g.user.email);
