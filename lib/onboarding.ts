@@ -2,6 +2,7 @@ import { db } from "./db";
 import type { User } from "./auth";
 import { clientServices, type ServiceKey } from "./services";
 import { setMarketingConsent } from "./users";
+import { recordAlert } from "./alerts";
 
 // Onboarding is a checklist per client, generated from what the client has: a core set of steps for everyone, plus the
 // steps of each service switched on for them (turn a service on and its steps appear; off and they hide, answers kept).
@@ -78,6 +79,7 @@ export function saveStep(user: User, clientId: string, key: string, input: { ans
   let answers = parse(row?.answers ?? null);
   let at = row?.completed_at ?? null, by = row?.completed_by ?? null;
   const done = typeof input.done === "boolean" ? input.done : undefined;
+  let justCompleted = false;
 
   if (user.owner) {
     if (input.answers !== undefined) return { error: "Only the client can fill in this step", status: 403 };
@@ -102,11 +104,36 @@ export function saveStep(user: User, clientId: string, key: string, input: { ans
       const missing = (def.fields ?? []).filter((f) => f.required && f.type !== "consent" && !String(answers[f.key] ?? "").trim());
       if (missing.length) return { error: `Please fill in: ${missing.map((f) => f.label).join(", ")}`, status: 400 };
     }
-    if (done === true && status !== "done") { status = "done"; at = now; by = user.email; }
+    if (done === true && status !== "done") { status = "done"; at = now; by = user.email; justCompleted = true; }
   }
   db.prepare(
     `INSERT INTO onboarding_steps (client_id, step_key, status, answers, completed_at, completed_by, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?)
      ON CONFLICT(client_id, step_key) DO UPDATE SET status = excluded.status, answers = excluded.answers, completed_at = excluded.completed_at, completed_by = excluded.completed_by, updated_at = excluded.updated_at`,
   ).run(clientId, key, status, JSON.stringify(answers), at, by, now);
+  if (justCompleted) {
+    // tell the team: a step was finished, or it was the last one the client had to fill in
+    const left = onboardingFor(clientId).steps.filter((s) => s.kind === "form" && s.status !== "done").length;
+    recordAlert(left === 0 ? { type: "onboarding_complete", clientId, actor: user.email } : { type: "onboarding_step", clientId, actor: user.email, stepTitle: def.title });
+  }
   return { ok: true };
+}
+
+// Clients who were added from now on and have left onboarding untouched for a few days: tell the team once a week
+// until they finish. People added before this feature existed are not chased (they have no join date).
+const STALL_MS = 5 * 24 * 3600_000, REPEAT_MS = 7 * 24 * 3600_000;
+export function checkStalledOnboarding(now = Date.now()): number {
+  const clients = db.prepare(
+    `SELECT c.id, MAX(m.added_at) AS joined FROM clients c JOIN client_members m ON m.client_id = c.id
+     WHERE c.internal = 0 AND c.archived = 0 AND m.added_at IS NOT NULL GROUP BY c.id`).all() as { id: string; joined: number }[];
+  let told = 0;
+  for (const c of clients) {
+    const left = onboardingFor(c.id).steps.filter((s) => s.kind === "form" && s.status !== "done").length;
+    if (!left) continue;
+    const last = Math.max(c.joined, (db.prepare("SELECT MAX(updated_at) AS u FROM onboarding_steps WHERE client_id = ?").get(c.id) as { u: number | null }).u ?? 0);
+    if (now - last < STALL_MS) continue;
+    if (db.prepare("SELECT 1 FROM notifications WHERE type = 'onboarding_stalled' AND client_id = ? AND created_at > ?").get(c.id, now - REPEAT_MS)) continue;
+    recordAlert({ type: "onboarding_stalled", clientId: c.id, left, days: Math.floor((now - last) / 86_400_000) });
+    told++;
+  }
+  return told;
 }

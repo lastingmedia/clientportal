@@ -305,6 +305,10 @@ function open() {
     db.exec("UPDATE notifications SET read_at = created_at");
   }
   db.exec("CREATE INDEX IF NOT EXISTS notifications_inbox ON notifications(recipient, created_at)");
+  // alerts about a client (onboarding) rather than an asset or project (lib/alerts.ts)
+  if (!has("notifications", "client_id")) db.exec("ALTER TABLE notifications ADD COLUMN client_id TEXT REFERENCES clients(id) ON DELETE CASCADE");
+  // when someone joined a client; people who joined before this existed have none and are never chased about onboarding
+  if (!has("client_members", "added_at")) db.exec("ALTER TABLE client_members ADD COLUMN added_at INTEGER");
   if (!has("projects", "status")) db.exec("ALTER TABLE projects ADD COLUMN status TEXT NOT NULL DEFAULT 'active'");
   if (!has("assets", "project_id")) db.exec("ALTER TABLE assets ADD COLUMN project_id TEXT");
   if (!has("assets", "folder_id")) db.exec("ALTER TABLE assets ADD COLUMN folder_id TEXT");

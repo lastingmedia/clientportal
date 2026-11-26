@@ -8,6 +8,7 @@ import { log } from "./log";
 import { defaultFrequency } from "./settings";
 import { emit } from "./integrations";
 import { displayName } from "./names";
+import { alertStillRelevant, isAlert } from "./alerts";
 
 export const FREQUENCIES = ["instant", "15m", "hourly", "daily", "off"] as const;
 export type Frequency = (typeof FREQUENCIES)[number];
@@ -19,7 +20,7 @@ const STATUS_LABEL: Record<string, string> = { needs_review: "Needs review", cha
 const MAX_ITEMS = 50;
 const MAX_ATTEMPTS = 5;
 
-type Row = { id: number; recipient: string; asset_id: string | null; project_id: string | null; type: string; actor: string; comment_id: string | null; snippet: string | null; detail: string | null; created_at: number; attempts: number };
+type Row = { id: number; recipient: string; asset_id: string | null; project_id: string | null; client_id: string | null; type: string; actor: string; comment_id: string | null; snippet: string | null; detail: string | null; created_at: number; attempts: number };
 
 export function getFrequency(email: string): Frequency {
   const r = db.prepare("SELECT frequency FROM notification_prefs WHERE email = ?").get(email) as { frequency: Frequency } | undefined;
@@ -170,7 +171,38 @@ function versionDetail(i: Row): VersionDetail | null {
   }
 }
 
+// ---- onboarding and project-dashboard alerts (recorded in lib/alerts.ts) ----------------------------------------
+const clientName = (id: string | null) => (id ? (db.prepare("SELECT name FROM clients WHERE id = ?").get(id) as { name: string } | undefined)?.name : undefined) ?? "a client";
+
+function describeAlert(i: Row): string {
+  if (i.type === "onboarding_step") return `${i.actor} (${clientName(i.client_id)}) completed the onboarding step "${i.snippet}"`;
+  if (i.type === "onboarding_complete") return `${i.actor} finished the last onboarding step for ${clientName(i.client_id)}. Everything they needed to fill in is done`;
+  if (i.type === "onboarding_stalled") {
+    let d: { left?: number; days?: number } = {};
+    try { d = JSON.parse(i.detail ?? "{}"); } catch {}
+    return `${clientName(i.client_id)} has ${d.left ?? "some"} onboarding ${d.left === 1 ? "step" : "steps"} left and nothing has happened for ${d.days ?? "several"} days. Worth a nudge`;
+  }
+  if (i.type === "deliverable_ready") return `"${i.snippet}" is ready for your review`;
+  return `${i.actor} approved "${i.snippet}"`; // deliverable_approved
+}
+
+function alertSubject(i: Row, name: string): string {
+  if (i.type === "onboarding_step") return `${i.actor} completed "${i.snippet}" for ${name}`;
+  if (i.type === "onboarding_complete") return `${name} finished onboarding`;
+  if (i.type === "onboarding_stalled") return `${name} hasn't finished onboarding`;
+  if (i.type === "deliverable_ready") return `"${i.snippet}" is ready for your review`;
+  return `${i.actor} approved "${i.snippet}"`;
+}
+
+// where an email's group of updates opens: review files, a project dashboard, or a client's onboarding
+const openUrl = (key: string, base: string) =>
+  key.startsWith("project:") ? `${base}/project/${key.slice(8)}`
+  : key.startsWith("dash:") ? `${base}/projects/${key.slice(5)}`
+  : key.startsWith("client:") ? `${base}/client/${key.slice(7)}#onboarding`
+  : `${base}/asset/${key}`;
+
 function describe(i: Row): string {
+  if (isAlert(i.type)) return describeAlert(i);
   if (i.type === "version") {
     const d = versionDetail(i);
     if (!d) return `${i.actor} uploaded a new version`;
@@ -194,11 +226,13 @@ function describe(i: Row): string {
 
 function compose(recipient: string, raw: Row[], base: string) {
   const items = raw.map((i) => ({ ...i, actor: displayName(i.actor) })); // names, not addresses, in what people read
-  const keyOf = (i: Row) => (i.asset_id ?? `project:${i.project_id}`);
-  const names = new Map<string, string>(); // asset (or "project:<id>") -> name, in order of first appearance
-  for (const i of items) if (!names.has(keyOf(i))) names.set(keyOf(i), (i.asset_id
-    ? db.prepare("SELECT name FROM assets WHERE id = ?").get(i.asset_id) as { name: string }
-    : db.prepare("SELECT name FROM projects WHERE id = ?").get(i.project_id) as { name: string }).name);
+  const keyOf = (i: Row) => i.asset_id ?? (i.client_id ? `client:${i.client_id}` : isAlert(i.type) ? `dash:${i.project_id}` : `project:${i.project_id}`);
+  const nameOf = (i: Row): string => ((i.asset_id
+    ? db.prepare("SELECT name FROM assets WHERE id = ?").get(i.asset_id)
+    : i.client_id ? db.prepare("SELECT name FROM clients WHERE id = ?").get(i.client_id)
+    : db.prepare("SELECT name FROM projects WHERE id = ?").get(i.project_id)) as { name: string } | undefined)?.name ?? "(removed)";
+  const names = new Map<string, string>(); // asset (or "project:<id>", "dash:<id>", "client:<id>") -> name, in order of first appearance
+  for (const i of items) if (!names.has(keyOf(i))) names.set(keyOf(i), nameOf(i));
   const shown = items.slice(0, MAX_ITEMS);
   const lines: string[] = [`${items.length} new ${items.length === 1 ? "update" : "updates"} since your last email.`, ""];
   for (const [id, name] of names) {
@@ -219,7 +253,7 @@ function compose(recipient: string, raw: Row[], base: string) {
       ].filter(Boolean);
       lines.push(`  Compare v${a} → v${b}${notes.length ? ` (${notes.join("; ")})` : ""}: ${base}/asset/${id}?view=side&a=${a}&b=${b}`);
     }
-    lines.push(`  Open: ${id.startsWith("project:") ? `${base}/project/${id.slice(8)}` : `${base}/asset/${id}`}`, "");
+    lines.push(`  Open: ${openUrl(id, base)}`, "");
   }
   if (items.length > shown.length) lines.push(`…and ${items.length - shown.length} more.`, "");
   const unsub = `${base}/unsubscribe?token=${unsubscribeToken(recipient)}`;
@@ -227,12 +261,12 @@ function compose(recipient: string, raw: Row[], base: string) {
 
   const first = names.values().next().value as string;
   const one = items[0], oneV = one.type === "version" ? versionDetail(one) : null;
-  const subject = items.length === 1
+  const subject = items.length === 1 && isAlert(one.type) ? alertSubject(one, first) : items.length === 1
     ? one.type === "version" ? `${one.actor} uploaded ${oneV ? `v${oneV.to}` : "a new version"} of "${first}"`
       : `${one.actor} ${one.type === "status" ? "changed the status of" : one.type === "mention" ? "mentioned you on" : one.type === "approval_request" ? "asked for your approval on" : one.type === "asset_added" ? "added" : one.type === "resolved" ? "resolved a comment on" : one.type === "reopened" ? "reopened a comment on" : one.type === "reply" ? "replied on" : "commented on"} "${first}"`
     : names.size === 1 ? `${items.length} updates on "${first}"` : `${items.length} updates on "${first}" and ${names.size - 1} more`;
   const only = names.size === 1 ? [...names.keys()][0] : null;
-  const cta = only && !only.startsWith("project:") ? { label: "View and reply", url: `${base}/asset/${only}` } : undefined;
+  const cta = only && !only.startsWith("project:") ? { label: only.startsWith("dash:") ? "Open dashboard" : only.startsWith("client:") ? "Open client" : "View and reply", url: openUrl(only, base) } : undefined;
   return { subject, text: lines.join("\n"), cta, unsubscribeUrl: `${base}/api/unsubscribe?token=${unsubscribeToken(recipient)}` };
 }
 
@@ -256,7 +290,7 @@ export async function processDigests(now = Date.now()) {
 
       // Access may have changed since the event: drop anything they can no longer see.
       const user = userFor(recipient);
-      const live = items.filter((i) => (i.asset_id ? canAccessAsset(user, i.asset_id) : canSeeProject(user, i.project_id!)) && (i.comment_id === null || commentExists(i.comment_id)));
+      const live = items.filter((i) => (isAlert(i.type) ? alertStillRelevant(recipient, user.owner, i) : i.asset_id ? canAccessAsset(user, i.asset_id) : canSeeProject(user, i.project_id!)) && (i.comment_id === null || commentExists(i.comment_id)));
       const dead = items.filter((i) => !live.includes(i));
       mark(dead.map((i) => i.id), "discarded"); result.discarded += dead.length;
       if (!live.length) continue;

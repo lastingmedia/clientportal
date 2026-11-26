@@ -138,7 +138,7 @@ export async function addClientMembers(base: string | null, clientId: string, em
     const a = accountFor(e);
     if (adminEmails().includes(e) || (a && a.role !== "client")) { skipped.push(e); continue; } // the team already sees everything
     ensureClient(e, by);
-    const r = db.prepare("INSERT OR IGNORE INTO client_members (client_id, email) VALUES (?, ?)").run(clientId, e);
+    const r = db.prepare("INSERT OR IGNORE INTO client_members (client_id, email, added_at) VALUES (?, ?, ?)").run(clientId, e, Date.now());
     db.prepare("INSERT OR IGNORE INTO share_reviewers (share_id, email) VALUES (?, ?)").run(sid, e);
     if (r.changes) added.push(e);
   }

@@ -4,6 +4,7 @@ import type { User } from "./auth";
 import { displayName } from "./names";
 import { getProject } from "./projects";
 import { hasService } from "./services";
+import { recordAlert } from "./alerts";
 import { DELIVERABLE_STATUSES, STAGES, type DStatus, type Stage } from "./dashboard-meta";
 
 // The project dashboard: where a project stands, in terms a client cares about. It is its own module: a client can have
@@ -134,6 +135,12 @@ export function updateDeliverable(user: User, projectId: string, id: string, pat
   }
   db.prepare("UPDATE deliverables SET updated_at = ? WHERE id = ?").run(Date.now(), id);
   touch(projectId);
+  // a client approved something: tell the team. The team marked something ready: tell the client.
+  if (typeof patch.status === "string" && patch.status !== row.status) {
+    const dt = (db.prepare("SELECT title FROM deliverables WHERE id = ?").get(id) as { title: string }).title;
+    if (!user.owner && patch.status === "approved") recordAlert({ type: "deliverable_approved", projectId, actor: user.email, title: dt });
+    else if (user.owner && patch.status === "ready") recordAlert({ type: "deliverable_ready", projectId, actor: user.email, title: dt });
+  }
   return ok;
 }
 

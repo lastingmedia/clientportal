@@ -1,6 +1,7 @@
 import { acquireLease, releaseLease, INSTANCE_ID } from "./lease";
 import { log } from "./log";
 import { processDigests } from "./notify";
+import { checkStalledOnboarding } from "./onboarding";
 
 const g = globalThis as unknown as { __digestTimer?: NodeJS.Timeout };
 const LEASE = "digest-worker";
@@ -14,11 +15,16 @@ export function startDigestWorker() {
   const tick = Math.max(5, Number(process.env.DIGEST_TICK_SECONDS) || 60) * 1000;
   // how long a silent leader keeps the lease; failover after a crash takes about this long
   const ttl = Math.max(tick * 2, (Number(process.env.DIGEST_LEASE_SECONDS) || 120) * 1000);
-  let led = false;
+  let led = false, lastStallCheck = 0;
   g.__digestTimer = setInterval(() => {
     try {
       if (!acquireLease(LEASE, ttl)) { led = false; return; }
       if (!led) { led = true; log.info("digest worker: this instance is now the leader", { instance: INSTANCE_ID }); }
+      // clients stuck on onboarding: looked at once an hour, and only by the leader
+      if (Date.now() - lastStallCheck > 3_600_000) {
+        lastStallCheck = Date.now();
+        try { checkStalledOnboarding(); } catch (e) { log.error("onboarding check failed", e); }
+      }
       processDigests().catch((e) => log.error("digest run failed", e));
     } catch (e) {
       log.error("digest worker tick failed", e);

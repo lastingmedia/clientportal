@@ -1,6 +1,7 @@
 import crypto from "node:crypto";
 import { json } from "@/lib/guard";
 import { processDigests } from "@/lib/notify";
+import { checkStalledOnboarding } from "@/lib/onboarding";
 
 // For hosts that don't keep a long-lived process: call this on a schedule with
 // `Authorization: Bearer $CRON_SECRET`. Disabled (404) unless CRON_SECRET is set.
@@ -10,5 +11,7 @@ export async function POST(req: Request) {
   const given = (req.headers.get("authorization") ?? "").replace(/^Bearer /, "");
   const a = Buffer.from(given), b = Buffer.from(secret);
   if (a.length !== b.length || !crypto.timingSafeEqual(a, b)) return json({ error: "unauthorized" }, 401);
-  return json(await processDigests());
+  // clients stuck on onboarding are noticed here too, for hosts that run this instead of the in-process worker
+  const stalled = checkStalledOnboarding();
+  return json({ ...(await processDigests()), stalled });
 }
