@@ -18,6 +18,7 @@ export const when = (start: string, end: string) => {
   const d = new Date(Date.UTC(+start.slice(0, 4), +start.slice(5, 7) - 1, +start.slice(8, 10)));
   return `${DAYS[d.getUTCDay()]}, ${MONTHS[d.getUTCMonth()]} ${d.getUTCDate()}, ${d.getUTCFullYear()}, ${clock(start)} to ${clock(end)}`;
 };
+const cutoffHours = () => Number(getSetting("studio_cancel_cutoff_hours") ?? 24) || 24;
 const roomName = (b: B) => getRoom(b.room_id)?.name ?? "the studio";
 const safe = (what: string, p: Promise<unknown>) => p.catch((e) => log.error(`studio mail failed: ${what}`, e));
 // Studio admins (the people who manage bookings and money), not every team member. An admin can be listed twice (in OWNER_EMAILS and as an
@@ -42,6 +43,7 @@ export function bookingConfirmed(id: number, newAccountLink?: string | null) {
     b.deposit_cents >= b.amount_due_cents ? `Paid in full: ${dollars(b.amount_due_cents)}.` : `Paid now: ${dollars(b.deposit_cents)} deposit. The remaining ${dollars(b.amount_due_cents - b.deposit_cents)} is charged to your card when your session ends.`, ""];
   if (newAccountLink) lines.push("We set up an account for you so you can see your bookings. Choose a password here (the link works once and expires in 7 days):", newAccountLink, "");
   else lines.push(`See your bookings: ${base}/bookings`, "");
+  lines.push(`Change or cancel this booking (free until ${cutoffHours()} hours before): ${base}/booking/${b.manage_token}`, `Add to your calendar: ${base}/api/booking/${b.manage_token}/ics`, "");
   void safe("confirmation", sendMail(b.client_email, `You're booked: ${roomName(b)}, ${when(b.start_at, b.end_at)}`, lines.join("\n"), { cta: { label: newAccountLink ? "Set your password" : "View your bookings", url: newAccountLink ?? `${base}/bookings` } }));
   void safe("confirmation (team)", team(`New booking: ${b.client_name}, ${roomName(b)}, ${when(b.start_at, b.end_at)}`, `${b.client_name} (${b.client_email}) booked ${roomName(b)}, ${when(b.start_at, b.end_at)}.\nTotal ${dollars(b.amount_due_cents)}, paid now ${dollars(b.deposit_cents)}.\n\n${base}/studio`));
 }
@@ -103,4 +105,17 @@ export function dailySummary(date: string, chargeIds: number[]) {
 export function engineerConflict(bookingId: number, engineerName: string, block: { start: string; end: string }) {
   const b = booking(bookingId); if (!b) return;
   void safe("engineer conflict", team(`Engineer conflict: ${engineerName}, ${when(b.start_at, b.end_at)}`, `${engineerName} has a calendar conflict with ${roomName(b)}, ${when(b.start_at, b.end_at)} (${b.client_name}).\nTheir calendar shows busy ${clock(block.start)} to ${clock(block.end)} on ${block.start.slice(0, 10)}.\nNothing was changed automatically. Reassign the engineer, or sort out the clash with them.\n\n${baseUrl() ?? ""}/studio`));
+}
+
+// A customer moved their own booking.
+export function rescheduled(id: number, oldStart: string, oldEnd: string) {
+  const b = booking(id); if (!b) return;
+  const base = baseUrl() ?? "";
+  void safe("rescheduled", sendMail(b.client_email, `Booking rescheduled: ${roomName(b)}, ${when(b.start_at, b.end_at)}`, `Hi ${b.client_name.split(" ")[0]},\n\nYour booking has been moved to ${roomName(b)}, ${when(b.start_at, b.end_at)} (it was ${when(oldStart, oldEnd)}).\n\nChange or cancel it, or add it to your calendar: ${base}/booking/${b.manage_token}`, { cta: { label: "View your booking", url: `${base}/booking/${b.manage_token}` } }));
+  void safe("rescheduled (team)", team(`Customer rescheduled: ${b.client_name}, ${roomName(b)}, ${when(b.start_at, b.end_at)}`, `${b.client_name} (${b.client_email}) moved their booking to ${roomName(b)}, ${when(b.start_at, b.end_at)}. It was ${when(oldStart, oldEnd)}.\n\n${base}/studio`));
+}
+// A customer cancelled their own booking (they've already been emailed about the refund).
+export function customerCancelled(id: number, refundedCents: number) {
+  const b = booking(id); if (!b) return;
+  void safe("customer cancelled (team)", team(`Customer cancelled: ${b.client_name}, ${roomName(b)}, ${when(b.start_at, b.end_at)}`, `${b.client_name} (${b.client_email}) cancelled ${roomName(b)}, ${when(b.start_at, b.end_at)}.\n${refundedCents > 0 ? `${dollars(refundedCents)} was refunded under the cancellation policy.` : "No refund was due under the cancellation policy."}\n\n${baseUrl() ?? ""}/studio`));
 }

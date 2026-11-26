@@ -189,7 +189,11 @@ export default function BookingFlow() {
         <div style={card} role="status">
           <h2 style={{ marginTop: 0 }}>You&apos;re booked!</h2>
           <p><strong>{booked.roomName}</strong><br />{longDate(booked.startAt.slice(0, 10))}, {clock(booked.startAt)} to {clock(booked.endAt)}</p>
-          <p className="badge" style={{ marginBottom: 0 }}>We&apos;ve emailed a confirmation to {f.clientEmail}, with a link to set up your account so you can see your bookings.</p>
+          <p className="badge">We&apos;ve emailed a confirmation to {f.clientEmail}, with a link to set up your account so you can see your bookings.</p>
+          <div style={{ display: "flex", gap: 10, flexWrap: "wrap" }}>
+            <a className="btn-like primary" href={`/booking/${pay?.token}`}>View, reschedule or cancel</a>
+            <a className="btn-like" href={`/api/booking/${pay?.token}/ics`}>Add to calendar (.ics)</a>
+          </div>
         </div>
       )}
     </div>

@@ -8,7 +8,7 @@ import { Icon } from "./icons";
 const DAYS = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
 const money = (c: number) => (c / 100).toFixed(2);
 const cents = (s: string) => Math.round(Number(s.replace(/[$,\s]/g, "")) * 100);
-type Settings = { bufferMinutes: number; holdMinutes: number; cancellationCutoffHours: number; reminderCount: number; reminderIntervalHours: number; overtimeRateCents: number; overtimeThresholdMinutes: number; closeoutSanityCents: number; dailySummaryHour: number };
+type Settings = { bufferMinutes: number; holdMinutes: number; cancellationCutoffHours: number; reminderCount: number; reminderIntervalHours: number; overtimeRateCents: number; overtimeThresholdMinutes: number; closeoutSanityCents: number; dailySummaryHour: number; studioAddress: string };
 export type StripeStatus = { configured: boolean; publishable: boolean; testMode: boolean; webhookSecret: boolean; webhookUrl: string };
 
 async function api(url: string, method: string, body?: object): Promise<{ ok: boolean; data: Record<string, unknown> }> {
@@ -71,7 +71,7 @@ function useSave() {
 const Msg = ({ err, note }: { err: string; note: string }) => <>{note && <span className="badge" role="status">{note}</span>}{err && <span className="err" role="alert">{err}</span>}</>;
 
 function SettingsCard({ settings }: { settings: Settings }) {
-  const [s, setS] = useState({ bufferMinutes: String(settings.bufferMinutes), holdMinutes: String(settings.holdMinutes), cancellationCutoffHours: String(settings.cancellationCutoffHours), reminderCount: String(settings.reminderCount), reminderIntervalHours: String(settings.reminderIntervalHours), overtimeRate: (settings.overtimeRateCents / 100).toFixed(2), overtimeThresholdMinutes: String(settings.overtimeThresholdMinutes), closeoutSanity: (settings.closeoutSanityCents / 100).toFixed(2), dailySummaryHour: String(settings.dailySummaryHour) });
+  const [s, setS] = useState({ bufferMinutes: String(settings.bufferMinutes), holdMinutes: String(settings.holdMinutes), cancellationCutoffHours: String(settings.cancellationCutoffHours), reminderCount: String(settings.reminderCount), reminderIntervalHours: String(settings.reminderIntervalHours), overtimeRate: (settings.overtimeRateCents / 100).toFixed(2), overtimeThresholdMinutes: String(settings.overtimeThresholdMinutes), closeoutSanity: (settings.closeoutSanityCents / 100).toFixed(2), dailySummaryHour: String(settings.dailySummaryHour), studioAddress: settings.studioAddress });
   const { busy, err, note, run } = useSave();
   const field = (k: keyof typeof s, label: string, help: string) => (
     <label className="field" style={{ flex: "1 1 200px" }}><span>{label}</span><input inputMode="numeric" value={s[k]} onChange={(e) => setS({ ...s, [k]: e.target.value })} /><span className="badge">{help}</span></label>
@@ -79,7 +79,7 @@ function SettingsCard({ settings }: { settings: Settings }) {
   return (
     <section className="csec">
       <div className="csec-head"><h2 className="csec-name">Booking rules</h2></div>
-      <form className="vrow" style={{ display: "block", padding: 16, maxWidth: 860 }} onSubmit={(e) => { e.preventDefault(); run(() => api("/api/studio/settings", "PUT", { bufferMinutes: Number(s.bufferMinutes), holdMinutes: Number(s.holdMinutes), cancellationCutoffHours: Number(s.cancellationCutoffHours), reminderCount: Number(s.reminderCount), reminderIntervalHours: Number(s.reminderIntervalHours), overtimeRateCents: Math.round(Number(s.overtimeRate.replace(/[$,\s]/g, "")) * 100), overtimeThresholdMinutes: Number(s.overtimeThresholdMinutes), closeoutSanityCents: Math.round(Number(s.closeoutSanity.replace(/[$,\s]/g, "")) * 100), dailySummaryHour: Number(s.dailySummaryHour) })); }}>
+      <form className="vrow" style={{ display: "block", padding: 16, maxWidth: 860 }} onSubmit={(e) => { e.preventDefault(); run(() => api("/api/studio/settings", "PUT", { bufferMinutes: Number(s.bufferMinutes), holdMinutes: Number(s.holdMinutes), cancellationCutoffHours: Number(s.cancellationCutoffHours), reminderCount: Number(s.reminderCount), reminderIntervalHours: Number(s.reminderIntervalHours), overtimeRateCents: Math.round(Number(s.overtimeRate.replace(/[$,\s]/g, "")) * 100), overtimeThresholdMinutes: Number(s.overtimeThresholdMinutes), closeoutSanityCents: Math.round(Number(s.closeoutSanity.replace(/[$,\s]/g, "")) * 100), dailySummaryHour: Number(s.dailySummaryHour), studioAddress: s.studioAddress })); }}>
         <div style={{ display: "flex", gap: 14, flexWrap: "wrap" }}>
           {field("bufferMinutes", "Buffer after every session (minutes)", "Blocks the studio and the engineer after each booking.")}
           {field("holdMinutes", "Checkout hold (minutes)", "How long a customer's slot is held while they pay.")}
@@ -93,6 +93,7 @@ function SettingsCard({ settings }: { settings: Settings }) {
           {field("closeoutSanity", "Re-type the total over ($)", "At close-out, a charge above this must be re-entered to confirm.")}
           {field("dailySummaryHour", "Daily close-out summary at (hour, 0-23)", "One email listing the day's close-out charges.")}
         </div>
+        <label className="field" style={{ marginTop: 12 }}><span>Studio address</span><input value={s.studioAddress} maxLength={255} onChange={(e) => setS({ ...s, studioAddress: e.target.value })} placeholder="Where customers come" /><span className="badge">Shown on a customer's booking page and put in their calendar file.</span></label>
         <div style={{ marginTop: 12, display: "flex", gap: 10, alignItems: "center" }}><button className="primary" disabled={busy}>Save</button><Msg err={err} note={note} /></div>
       </form>
     </section>

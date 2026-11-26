@@ -22,8 +22,10 @@ export function getStudioSettings(): StudioSettings {
   }
   return out;
 }
+export const getStudioDetails = () => ({ studioAddress: (getSetting("studio_address") ?? "").trim() });
 export const getGoogleSettings = () => ({ googleCalendarId: cleanCalendarId(getSetting("studio_google_calendar_id")), engineerInviteBusy: getSetting("studio_engineer_invite_busy") !== "0" });
 export function saveStudioSettings(patch: Record<string, unknown>): StudioSettings | Fail {
+  if (patch.studioAddress !== undefined) { if (typeof patch.studioAddress !== "string" || patch.studioAddress.length > 255) return { error: "The studio address is too long", status: 400 }; setSetting("studio_address", patch.studioAddress.replace(/\s+/g, " ").trim() || null); }
   if (patch.googleCalendarId !== undefined) { if (typeof patch.googleCalendarId !== "string" || patch.googleCalendarId.length > 255) return { error: "googleCalendarId is a Google Calendar ID", status: 400 }; setSetting("studio_google_calendar_id", cleanCalendarId(patch.googleCalendarId) || null); }
   if (patch.engineerInviteBusy !== undefined) { if (typeof patch.engineerInviteBusy !== "boolean") return { error: "engineerInviteBusy must be true or false", status: 400 }; setSetting("studio_engineer_invite_busy", patch.engineerInviteBusy ? "1" : "0"); }
   for (const k of Object.keys(KEYS) as (keyof StudioSettings)[]) {

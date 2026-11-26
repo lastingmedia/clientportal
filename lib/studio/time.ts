@@ -38,6 +38,13 @@ export function nowLocal(): string {
   return `${p.year}-${p.month}-${p.day} ${p.hour}:${p.minute}:${p.second}`;
 }
 export const todayLocal = () => nowLocal().slice(0, 10);
+// Studio wall-clock time -> the real moment (epoch milliseconds), allowing for daylight saving. Used for calendar files, where a time zone must be exact.
+export function localToUtcMs(s: string): number {
+  const guess = toMs(s);
+  const off = (t: number) => toMs(localFromMs(t)) - t; // how far the studio's wall clock is from UTC at that moment
+  const t = guess - off(guess);
+  return guess - off(t);
+}
 // A real moment (epoch milliseconds) as studio wall-clock time.
 export function localFromMs(ms: number): string {
   const p = Object.fromEntries(new Intl.DateTimeFormat("en-CA", { timeZone: studioTz(), year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit", second: "2-digit", hourCycle: "h23" }).formatToParts(new Date(ms)).map((x) => [x.type, x.value]));

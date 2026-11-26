@@ -6,6 +6,7 @@ import { bookingsForCustomer } from "@/lib/studio/checkout";
 import { dollars } from "@/lib/studio/pricing";
 import { hasService } from "@/lib/services";
 import { nowLocal } from "@/lib/studio/time";
+import { db } from "@/lib/db";
 
 export const dynamic = "force-dynamic";
 
@@ -20,6 +21,9 @@ export default async function MyBookings() {
   if (user.owner) redirect("/studio");
   if (!hasService(user, "booking")) redirect("/");
   const all = bookingsForCustomer(user.email), now = nowLocal();
+  // the private link for each online booking (a bearer credential: only ever shown to the person it belongs to)
+  const rows = (all.length ? db.prepare(`SELECT id, manage_token FROM studio_bookings WHERE booking_type = 'public' AND id IN (${all.map(() => "?").join(",")})`).all(...all.map((b) => b.id)) : []) as { id: number; manage_token: string }[];
+  const links = new Map(rows.map((r) => [r.id, r.manage_token]));
   const upcoming = all.filter((b) => b.status === "confirmed" && b.endAt >= now).reverse();
   const past = all.filter((b) => !upcoming.includes(b));
   const row = (b: (typeof all)[number]) => (
@@ -30,6 +34,7 @@ export default async function MyBookings() {
         <span className={`status-pill ${b.status === "confirmed" ? "s-approved" : "s-on_hold"}`}>{b.status === "confirmed" ? "Confirmed" : "Cancelled"}</span>
         {b.paymentFlag && <span className="status-pill s-in_review">Payment needed</span>}
         <span style={{ flex: 1 }} />
+        {b.status === "confirmed" && links.get(b.id) && <a href={`/booking/${links.get(b.id)}`} className="btn-like">Manage</a>}
         <span className="badge">{b.status === "cancelled" ? (b.refundedCents ? `Refunded ${dollars(b.refundedCents)}` : "") : `Total ${dollars(b.amountDueCents)}, paid ${dollars(b.paidCents ?? 0)}`}</span>
       </div>
     </div>

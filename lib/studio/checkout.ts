@@ -90,11 +90,11 @@ export const consentVersion = () => (db.prepare("SELECT value FROM settings WHER
 export const consentFor = (room: Pick<Room, "deposit_percent">) => (room.deposit_percent >= 100 ? consentTextFull() : consentText());
 
 // What the checkout page polls after the card is confirmed: the booking's token is the credential, and it never exposes the booking id.
-export function statusByToken(token: unknown): { status: string; confirmed: boolean; roomName: string; startAt: string; endAt: string } | null {
+export function statusByToken(token: unknown): { status: string; confirmed: boolean; roomName: string; startAt: string; endAt: string; manageUrl?: string } | null {
   if (typeof token !== "string" || token.length < 20 || token.length > 100) return null;
   const b = loadBookingByToken(token);
   if (!b) return null;
-  return { status: b.status, confirmed: b.status === "confirmed", roomName: getRoom(b.room_id)?.name ?? "", startAt: b.start_at, endAt: b.end_at };
+  return { status: b.status, confirmed: b.status === "confirmed", roomName: getRoom(b.room_id)?.name ?? "", startAt: b.start_at, endAt: b.end_at, ...(b.status === "confirmed" ? { manageUrl: `/booking/${token}` } : {}) };
 }
 
 // Cancels, voids an unpaid balance, and refunds what was paid for the session when the policy allows (at least the cutoff before the
