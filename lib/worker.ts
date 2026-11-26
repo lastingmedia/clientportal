@@ -2,6 +2,7 @@ import { acquireLease, releaseLease, INSTANCE_ID } from "./lease";
 import { log } from "./log";
 import { processDigests } from "./notify";
 import { checkStalledOnboarding } from "./onboarding";
+import { abandonStaleHolds } from "./studio/bookings";
 
 const g = globalThis as unknown as { __digestTimer?: NodeJS.Timeout };
 const LEASE = "digest-worker";
@@ -24,6 +25,7 @@ export function startDigestWorker() {
       if (Date.now() - lastStallCheck > 3_600_000) {
         lastStallCheck = Date.now();
         try { checkStalledOnboarding(); } catch (e) { log.error("onboarding check failed", e); }
+        try { abandonStaleHolds(); } catch (e) { log.error("studio housekeeping failed", e); }
       }
       processDigests().catch((e) => log.error("digest run failed", e));
     } catch (e) {

@@ -1,0 +1,199 @@
+"use client";
+import { useRouter } from "next/navigation";
+import { useState } from "react";
+import type { Blackout, Engineer, Room, Rule } from "@/lib/studio/setup";
+import { Icon } from "./icons";
+
+const DAYS = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
+const money = (c: number) => (c / 100).toFixed(2);
+const cents = (s: string) => Math.round(Number(s.replace(/[$,\s]/g, "")) * 100);
+type Settings = { bufferMinutes: number; holdMinutes: number; cancellationCutoffHours: number };
+
+async function api(url: string, method: string, body?: object): Promise<{ ok: boolean; data: Record<string, unknown> }> {
+  const r = await fetch(url, { method, headers: { "Content-Type": "application/json" }, body: body ? JSON.stringify(body) : undefined });
+  const data = await r.json().catch(() => ({}));
+  return { ok: r.ok, data };
+}
+
+// Where the studio is set up: opening rules, studios and their weekly hours, engineers, and blackout dates.
+export default function StudioSetupView({ rooms, engineers, blackouts, settings, timezone }: { rooms: Room[]; engineers: Engineer[]; blackouts: Blackout[]; settings: Settings; timezone: string }) {
+  return (
+    <>
+      <div className="client-head"><div><h1>Studio setup</h1><p className="badge" style={{ margin: "4px 0 0" }}>Everything here uses studio time ({timezone.replace("_", " ")}).</p></div></div>
+      <SettingsCard settings={settings} />
+      <section className="csec">
+        <div className="csec-head"><h2 className="csec-name">Studios</h2><span className="badge">Each studio has its own rates and weekly hours.</span></div>
+        <div style={{ display: "grid", gap: 10, maxWidth: 860 }}>
+          {rooms.map((r) => <RoomCard key={r.id} room={r} />)}
+          <RoomCard />
+        </div>
+      </section>
+      <section className="csec">
+        <div className="csec-head"><h2 className="csec-name">Engineers</h2><span className="badge">One engineer is assigned to every session, lowest priority number first.</span></div>
+        <div style={{ display: "grid", gap: 8, maxWidth: 860 }}>
+          {engineers.map((e) => <EngineerCard key={e.id} engineer={e} rooms={rooms} />)}
+          <EngineerCard rooms={rooms} />
+        </div>
+      </section>
+      <section className="csec">
+        <div className="csec-head"><h2 className="csec-name">Blackout dates</h2><span className="badge">Times nobody can book: holidays, repairs, private events.</span></div>
+        <Blackouts blackouts={blackouts} rooms={rooms} />
+      </section>
+    </>
+  );
+}
+
+function useSave() {
+  const router = useRouter();
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState("");
+  const [note, setNote] = useState("");
+  const run = async (fn: () => Promise<{ ok: boolean; data: Record<string, unknown> }>, saved = "Saved") => {
+    setBusy(true); setErr(""); setNote("");
+    const r = await fn();
+    setBusy(false);
+    if (!r.ok) { setErr((r.data.error as string) ?? "Something went wrong"); return false; }
+    setNote(saved); router.refresh(); return true;
+  };
+  return { busy, err, note, run };
+}
+const Msg = ({ err, note }: { err: string; note: string }) => <>{note && <span className="badge" role="status">{note}</span>}{err && <span className="err" role="alert">{err}</span>}</>;
+
+function SettingsCard({ settings }: { settings: Settings }) {
+  const [s, setS] = useState({ bufferMinutes: String(settings.bufferMinutes), holdMinutes: String(settings.holdMinutes), cancellationCutoffHours: String(settings.cancellationCutoffHours) });
+  const { busy, err, note, run } = useSave();
+  const field = (k: keyof typeof s, label: string, help: string) => (
+    <label className="field" style={{ flex: "1 1 200px" }}><span>{label}</span><input inputMode="numeric" value={s[k]} onChange={(e) => setS({ ...s, [k]: e.target.value })} /><span className="badge">{help}</span></label>
+  );
+  return (
+    <section className="csec">
+      <div className="csec-head"><h2 className="csec-name">Booking rules</h2></div>
+      <form className="vrow" style={{ display: "block", padding: 16, maxWidth: 860 }} onSubmit={(e) => { e.preventDefault(); run(() => api("/api/studio/settings", "PUT", { bufferMinutes: Number(s.bufferMinutes), holdMinutes: Number(s.holdMinutes), cancellationCutoffHours: Number(s.cancellationCutoffHours) })); }}>
+        <div style={{ display: "flex", gap: 14, flexWrap: "wrap" }}>
+          {field("bufferMinutes", "Buffer after every session (minutes)", "Blocks the studio and the engineer after each booking.")}
+          {field("holdMinutes", "Checkout hold (minutes)", "How long a customer's slot is held while they pay.")}
+          {field("cancellationCutoffHours", "Free cancellation until (hours before)", "Cancel at least this early for a refund.")}
+        </div>
+        <div style={{ marginTop: 12, display: "flex", gap: 10, alignItems: "center" }}><button className="primary" disabled={busy}>Save</button><Msg err={err} note={note} /></div>
+      </form>
+    </section>
+  );
+}
+
+function Hours({ rules, onChange }: { rules: Rule[]; onChange: (r: Rule[]) => void }) {
+  const upd = (i: number, patch: Partial<Rule>) => onChange(rules.map((r, j) => (j === i ? { ...r, ...patch } : r)));
+  return (
+    <div style={{ display: "grid", gap: 6 }}>
+      {DAYS.map((name, day) => {
+        const mine = rules.map((r, i) => ({ r, i })).filter((x) => x.r.day === day);
+        return (
+          <div key={day} style={{ display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap" }}>
+            <span style={{ width: 90, fontSize: 13 }}>{name}</span>
+            {mine.length === 0 && <span className="badge">Closed</span>}
+            {mine.map(({ r, i }) => (
+              <span key={i} style={{ display: "inline-flex", gap: 4, alignItems: "center" }}>
+                <input type="time" value={r.start} onChange={(e) => upd(i, { start: e.target.value })} aria-label={`${name} opens`} />
+                <span className="badge">to</span>
+                <input type="time" value={r.end} onChange={(e) => upd(i, { end: e.target.value })} aria-label={`${name} closes`} />
+                <button type="button" className="icon-btn" aria-label={`Remove ${name} hours`} onClick={() => onChange(rules.filter((_, j) => j !== i))}><Icon name="x" size={14} /></button>
+              </span>
+            ))}
+            <button type="button" className="linkbtn" onClick={() => onChange([...rules, { day, start: "09:00", end: "17:00" }])}>+ hours</button>
+          </div>
+        );
+      })}
+    </div>
+  );
+}
+
+function RoomCard({ room }: { room?: Room }) {
+  const blank = { name: "", code: "", description: "", hourly: "0.00", half: "0.00", full: "0.00", deposit: "100", notice: "12", step: "60", publicBookable: false, active: true };
+  const init = room ? { name: room.name, code: room.code, description: room.description, hourly: money(room.hourlyRateCents), half: money(room.halfDayRateCents), full: money(room.fullDayRateCents), deposit: String(room.depositPercent), notice: String(room.minNoticeHours), step: String(room.sessionIncrementMinutes), publicBookable: room.publicBookable, active: room.active } : blank;
+  const [f, setF] = useState(init);
+  const [rules, setRules] = useState<Rule[]>(room?.rules ?? []);
+  const [open, setOpen] = useState(!room);
+  const { busy, err, note, run } = useSave();
+  const set = (k: keyof typeof f, v: string | boolean) => setF({ ...f, [k]: v });
+  const text = (k: keyof typeof f, label: string, extra?: string) => <label className="field"><span>{label}</span><input value={String(f[k])} onChange={(e) => set(k, e.target.value)} />{extra && <span className="badge">{extra}</span>}</label>;
+  const body = () => ({ name: f.name, code: f.code, description: f.description, hourlyRateCents: cents(f.hourly), halfDayRateCents: cents(f.half), fullDayRateCents: cents(f.full), depositPercent: Number(f.deposit), minNoticeHours: Number(f.notice), sessionIncrementMinutes: Number(f.step), publicBookable: f.publicBookable, active: f.active, rules });
+
+  return (
+    <div className="vrow" style={{ display: "block", padding: 14, marginBottom: 0, opacity: room && !room.active ? 0.6 : 1 }}>
+      <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
+        <strong>{room ? room.name : "Add a studio"}</strong>
+        {room && !room.active && <span className="status-pill s-on_hold">Off</span>}
+        {room?.publicBookable && <span className="status-pill s-approved">Open to customers</span>}
+        <span style={{ flex: 1 }} />
+        {room && <button type="button" onClick={() => setOpen(!open)}>{open ? "Close" : "Edit"}</button>}
+      </div>
+      {open && (
+        <form style={{ marginTop: 12, display: "grid", gap: 10 }} onSubmit={async (e) => { e.preventDefault(); const ok = await run(() => api(room ? `/api/studio/rooms/${room.id}` : "/api/studio/rooms", room ? "PATCH" : "POST", body()), room ? "Saved" : "Studio added"); if (ok && !room) { setF(blank); setRules([]); } }}>
+          <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(170px, 1fr))", gap: 10 }}>
+            {text("name", "Name")}{text("code", "Short code")}
+            {text("hourly", "Rate per hour ($)", "1 to 3 hours")}{text("half", "Half-day rate per hour ($)", "4 to 7 hours")}{text("full", "Full-day rate per hour ($)", "8+ hours")}
+            {text("deposit", "Deposit (%)", "100 = paid in full at booking")}{text("notice", "Minimum notice (hours)")}{text("step", "Start times every (minutes)")}
+          </div>
+          <label className="field"><span>Description</span><textarea rows={2} value={f.description} onChange={(e) => set("description", e.target.value)} /></label>
+          <div style={{ display: "flex", gap: 20, flexWrap: "wrap", fontSize: 13 }}>
+            <label style={{ display: "inline-flex", gap: 6, alignItems: "center" }}><input type="checkbox" checked={f.publicBookable} onChange={(e) => set("publicBookable", e.target.checked)} /> Open to customers (they can book it themselves, in a later phase)</label>
+            <label style={{ display: "inline-flex", gap: 6, alignItems: "center" }}><input type="checkbox" checked={f.active} onChange={(e) => set("active", e.target.checked)} /> Active</label>
+          </div>
+          <div><span className="badge" style={{ display: "block", marginBottom: 6 }}>Weekly hours (when the studio can be booked)</span><Hours rules={rules} onChange={setRules} /></div>
+          <div style={{ display: "flex", gap: 10, alignItems: "center" }}><button className="primary" disabled={busy || !f.name.trim()}>{room ? "Save studio" : "Add studio"}</button><Msg err={err} note={note} /></div>
+        </form>
+      )}
+    </div>
+  );
+}
+
+function EngineerCard({ engineer, rooms }: { engineer?: Engineer; rooms: Room[] }) {
+  const blank = { name: "", email: "", priority: "100", roomIds: [] as number[], active: true, calendarId: "" };
+  const [f, setF] = useState(engineer ? { name: engineer.name, email: engineer.email, priority: String(engineer.priority), roomIds: engineer.roomIds, active: engineer.active, calendarId: engineer.calendarId } : blank);
+  const { busy, err, note, run } = useSave();
+  return (
+    <form className="vrow" style={{ display: "block", padding: 12, marginBottom: 0, opacity: engineer && !engineer.active ? 0.6 : 1 }}
+      onSubmit={async (e) => { e.preventDefault(); const ok = await run(() => api(engineer ? `/api/studio/engineers/${engineer.id}` : "/api/studio/engineers", engineer ? "PATCH" : "POST", { name: f.name, email: f.email, priority: Number(f.priority), roomIds: f.roomIds, active: f.active }), engineer ? "Saved" : "Engineer added"); if (ok && !engineer) setF(blank); }}>
+      <div style={{ display: "flex", gap: 10, flexWrap: "wrap", alignItems: "flex-end" }}>
+        <label className="field" style={{ flex: "1 1 160px" }}><span>{engineer ? "Name" : "New engineer"}</span><input value={f.name} onChange={(e) => setF({ ...f, name: e.target.value })} placeholder="Name" /></label>
+        <label className="field" style={{ flex: "1 1 200px" }}><span>Email</span><input value={f.email} onChange={(e) => setF({ ...f, email: e.target.value })} /></label>
+        <label className="field" style={{ width: 90 }}><span>Priority</span><input inputMode="numeric" value={f.priority} onChange={(e) => setF({ ...f, priority: e.target.value })} /></label>
+        <label style={{ display: "inline-flex", gap: 6, alignItems: "center", fontSize: 13, paddingBottom: 8 }}><input type="checkbox" checked={f.active} onChange={(e) => setF({ ...f, active: e.target.checked })} /> Active</label>
+      </div>
+      {rooms.length > 0 && (
+        <div style={{ margin: "8px 0", display: "flex", gap: 14, flexWrap: "wrap", fontSize: 13, alignItems: "center" }}>
+          <span className="badge">Works in:</span>
+          {rooms.map((r) => <label key={r.id} style={{ display: "inline-flex", gap: 5, alignItems: "center" }}><input type="checkbox" checked={f.roomIds.includes(r.id)} onChange={(e) => setF({ ...f, roomIds: e.target.checked ? [...f.roomIds, r.id] : f.roomIds.filter((x) => x !== r.id) })} />{r.name}</label>)}
+          <span className="badge">{f.roomIds.length === 0 ? "(none ticked = every studio)" : ""}</span>
+        </div>
+      )}
+      <div style={{ display: "flex", gap: 10, alignItems: "center" }}><button className="primary" disabled={busy || !f.name.trim()}>{engineer ? "Save" : "Add engineer"}</button><Msg err={err} note={note} /></div>
+    </form>
+  );
+}
+
+function Blackouts({ blackouts, rooms }: { blackouts: Blackout[]; rooms: Room[] }) {
+  const [f, setF] = useState({ roomId: "", start: "", end: "", reason: "" });
+  const { busy, err, note, run } = useSave();
+  const nice = (s: string) => new Date(s.replace(" ", "T")).toLocaleString(undefined, { month: "short", day: "numeric", year: "numeric", hour: "numeric", minute: "2-digit" });
+  return (
+    <div style={{ display: "grid", gap: 8, maxWidth: 860 }}>
+      {blackouts.length === 0 && <p className="badge" style={{ margin: 0 }}>None coming up.</p>}
+      {blackouts.map((b) => (
+        <div key={b.id} className="vrow" style={{ marginBottom: 0 }}>
+          <span><strong>{b.roomId ? rooms.find((r) => r.id === b.roomId)?.name ?? "A studio" : "All studios"}</strong> <span className="badge">{nice(b.startAt)} to {nice(b.endAt)}{b.reason ? `, ${b.reason}` : ""}</span></span>
+          <button className="icon-btn" aria-label="Delete blackout" disabled={busy} onClick={() => run(() => api(`/api/studio/blackouts/${b.id}`, "DELETE"), "Removed")}><Icon name="x" size={16} /></button>
+        </div>
+      ))}
+      <form className="vrow" style={{ display: "block", padding: 12, marginBottom: 0 }} onSubmit={async (e) => { e.preventDefault(); const ok = await run(() => api("/api/studio/blackouts", "POST", { roomId: f.roomId ? Number(f.roomId) : null, startAt: f.start.replace("T", " "), endAt: f.end.replace("T", " "), reason: f.reason }), "Blackout added"); if (ok) setF({ roomId: "", start: "", end: "", reason: "" }); }}>
+        <div style={{ display: "flex", gap: 10, flexWrap: "wrap", alignItems: "flex-end" }}>
+          <label className="field"><span>Studio</span><select value={f.roomId} onChange={(e) => setF({ ...f, roomId: e.target.value })}><option value="">All studios</option>{rooms.map((r) => <option key={r.id} value={r.id}>{r.name}</option>)}</select></label>
+          <label className="field"><span>From</span><input type="datetime-local" step={900} value={f.start} onChange={(e) => setF({ ...f, start: e.target.value })} /></label>
+          <label className="field"><span>To</span><input type="datetime-local" step={900} value={f.end} onChange={(e) => setF({ ...f, end: e.target.value })} /></label>
+          <label className="field" style={{ flex: "1 1 160px" }}><span>Reason <span className="badge">(optional)</span></span><input value={f.reason} onChange={(e) => setF({ ...f, reason: e.target.value })} /></label>
+          <button className="primary" disabled={busy || !f.start || !f.end}>Add blackout</button>
+        </div>
+        <div style={{ marginTop: 8 }}><Msg err={err} note={note} /></div>
+      </form>
+    </div>
+  );
+}

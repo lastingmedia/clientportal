@@ -255,6 +255,87 @@ function open() {
     created_at INTEGER NOT NULL
   );
   CREATE INDEX IF NOT EXISTS project_updates_project ON project_updates(project_id, created_at);`);
+  // studio booking (ported from the WordPress plugin). Times are naive studio wall-clock strings, "YYYY-MM-DD HH:mm:ss".
+  db.exec(`CREATE TABLE IF NOT EXISTS studio_rooms (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    name TEXT NOT NULL,
+    slug TEXT NOT NULL UNIQUE,
+    code TEXT NOT NULL DEFAULT '',
+    description TEXT NOT NULL DEFAULT '',
+    hourly_rate_cents INTEGER NOT NULL DEFAULT 0,
+    half_day_rate_cents INTEGER NOT NULL DEFAULT 0,
+    full_day_rate_cents INTEGER NOT NULL DEFAULT 0,
+    deposit_percent INTEGER NOT NULL DEFAULT 100,
+    min_notice_hours INTEGER NOT NULL DEFAULT 12,
+    session_increment_minutes INTEGER NOT NULL DEFAULT 60,
+    public_bookable INTEGER NOT NULL DEFAULT 0,
+    google_calendar_id TEXT NOT NULL DEFAULT '',
+    active INTEGER NOT NULL DEFAULT 1,
+    sort_order INTEGER NOT NULL DEFAULT 0,
+    created_at INTEGER NOT NULL
+  );
+  CREATE TABLE IF NOT EXISTS studio_availability_rules (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    room_id INTEGER NOT NULL REFERENCES studio_rooms(id) ON DELETE CASCADE,
+    day_of_week INTEGER NOT NULL,           -- 0 = Sunday
+    start_time TEXT NOT NULL,               -- HH:MM
+    end_time TEXT NOT NULL,
+    active INTEGER NOT NULL DEFAULT 1
+  );
+  CREATE INDEX IF NOT EXISTS studio_rules_room_day ON studio_availability_rules(room_id, day_of_week);
+  CREATE TABLE IF NOT EXISTS studio_blackouts (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    room_id INTEGER REFERENCES studio_rooms(id) ON DELETE CASCADE,   -- null = every room
+    start_at TEXT NOT NULL,
+    end_at TEXT NOT NULL,
+    reason TEXT NOT NULL DEFAULT ''
+  );
+  CREATE TABLE IF NOT EXISTS studio_engineers (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    name TEXT NOT NULL,
+    email TEXT NOT NULL DEFAULT '',
+    calendar_id TEXT NOT NULL DEFAULT '',
+    room_ids TEXT NOT NULL DEFAULT '',      -- comma-separated room ids; empty = every room
+    priority INTEGER NOT NULL DEFAULT 100,  -- lower is assigned first
+    active INTEGER NOT NULL DEFAULT 1,
+    created_at INTEGER NOT NULL
+  );
+  CREATE TABLE IF NOT EXISTS studio_bookings (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    room_id INTEGER NOT NULL REFERENCES studio_rooms(id),
+    status TEXT NOT NULL,                   -- pending (holding, unpaid) | confirmed | cancelled | abandoned
+    booking_type TEXT NOT NULL DEFAULT 'public',   -- public | walkin
+    start_at TEXT NOT NULL,
+    end_at TEXT NOT NULL,
+    engineer_id INTEGER REFERENCES studio_engineers(id) ON DELETE SET NULL,
+    client_id TEXT REFERENCES clients(id) ON DELETE SET NULL,
+    client_name TEXT NOT NULL,
+    client_email TEXT NOT NULL,
+    client_phone TEXT NOT NULL DEFAULT '',
+    show_title TEXT NOT NULL DEFAULT '',
+    show_description TEXT NOT NULL DEFAULT '',
+    attendee_count INTEGER NOT NULL DEFAULT 1,
+    notes TEXT NOT NULL DEFAULT '',
+    amount_due_cents INTEGER NOT NULL DEFAULT 0,
+    deposit_cents INTEGER NOT NULL DEFAULT 0,
+    hold_expires_at TEXT,
+    manage_token TEXT NOT NULL UNIQUE,
+    balance_charge_status TEXT NOT NULL DEFAULT 'not_applicable',
+    created_by TEXT,
+    created_at INTEGER NOT NULL,
+    updated_at INTEGER NOT NULL
+  );
+  CREATE INDEX IF NOT EXISTS studio_bookings_room_time ON studio_bookings(room_id, start_at, status);
+  CREATE INDEX IF NOT EXISTS studio_bookings_engineer_time ON studio_bookings(engineer_id, start_at);
+  CREATE TABLE IF NOT EXISTS studio_event_log (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    booking_id INTEGER,
+    event TEXT NOT NULL,
+    detail TEXT,
+    actor TEXT,
+    created_at INTEGER NOT NULL
+  );
+  CREATE INDEX IF NOT EXISTS studio_event_log_booking ON studio_event_log(booking_id);`);
   // marketing consent: opt-in only, recorded with when and where it was given
   if (!has("users", "marketing_opt_in")) {
     db.exec("ALTER TABLE users ADD COLUMN marketing_opt_in INTEGER NOT NULL DEFAULT 0");

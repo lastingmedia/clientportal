@@ -1,0 +1,29 @@
+import { redirect } from "next/navigation";
+import StudioView from "@/components/studio-view";
+import TopBar from "@/components/topbar";
+import { currentUser } from "@/lib/auth";
+import { db } from "@/lib/db";
+import { listBookings } from "@/lib/studio/bookings";
+import { listEngineers, listRooms } from "@/lib/studio/setup";
+import { addDays, studioTz, todayLocal } from "@/lib/studio/time";
+
+export const dynamic = "force-dynamic";
+
+// The studio calendar: the team only (studio customers get their own booking pages in a later phase).
+export default async function StudioPage({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
+  const user = await currentUser();
+  if (!user) redirect(`/login?next=${encodeURIComponent("/studio")}`);
+  if (!user.owner) redirect("/");
+  const closed = (await searchParams).closed === "1";
+  const today = todayLocal();
+  const clients = db.prepare("SELECT id, name FROM clients WHERE internal = 0 AND archived = 0 ORDER BY lower(name)").all() as { id: string; name: string }[];
+  return (
+    <>
+      <TopBar brand="Lasting Media" />
+      <div className="content"><div className="page">
+        <StudioView rooms={listRooms()} engineers={listEngineers()} clients={clients} showClosed={closed} timezone={studioTz()}
+          bookings={listBookings({ from: addDays(today, -1), to: addDays(today, 90), includeClosed: closed })} />
+      </div></div>
+    </>
+  );
+}

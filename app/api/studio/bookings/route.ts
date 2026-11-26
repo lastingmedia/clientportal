@@ -1,0 +1,22 @@
+import { guard, json } from "@/lib/guard";
+import { createWalkin, getBookingView, listBookings } from "@/lib/studio/bookings";
+import { normDate } from "@/lib/studio/time";
+
+export async function GET(req: Request) {
+  const g = await guard(req, { owner: true });
+  if ("error" in g) return g.error;
+  const q = new URL(req.url).searchParams;
+  const from = q.get("from") ? normDate(q.get("from")) : undefined, to = q.get("to") ? normDate(q.get("to")) : undefined;
+  if (from === null || to === null) return json({ error: "Dates look like 2026-12-31" }, 400);
+  const roomId = q.get("roomId") ? Number(q.get("roomId")) : undefined;
+  return json(listBookings({ from, to, roomId: Number.isInteger(roomId) ? roomId : undefined, includeClosed: q.get("closed") === "1" }));
+}
+
+// A booking entered by the team. Claims the studio and an engineer under the write transaction, so it can't double-book.
+export async function POST(req: Request) {
+  const g = await guard(req, { write: true, owner: true });
+  if ("error" in g) return g.error;
+  const b = await req.json().catch(() => ({}));
+  const r = createWalkin(b && typeof b === "object" ? b : {}, g.user.email);
+  return "error" in r ? json({ error: r.error, reason: r.reason }, r.status) : json(getBookingView(r.id), 201);
+}

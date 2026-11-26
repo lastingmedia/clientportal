@@ -22,6 +22,7 @@ export default function Rail({ email, owner, role, initial, avatarUrl, services 
         {services.includes("projects") && item("/projects", "grid", "Project dashboard", path.startsWith("/projects"))}
         {review && item("/search", "search", "Search", path.startsWith("/search"))}
         <Bell />
+        {owner && item("/studio", "list", "Studio bookings", path.startsWith("/studio"))}
         {owner && item("/settings/people", "users", "Team & clients", path.startsWith("/settings/people"))}
       </div>
       <div className="rail-bottom">
