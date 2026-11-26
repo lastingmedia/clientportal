@@ -20,6 +20,7 @@ export default function Rail({ email, owner, role, initial, avatarUrl, services 
       <div className="rail-top">
         {item("/", "home", review ? "All projects" : "Home", path === "/" || path.startsWith("/project/") || path.startsWith("/asset") || path.startsWith("/share"))}
         {services.includes("projects") && item("/projects", "grid", "Project dashboard", path.startsWith("/projects"))}
+        {!owner && services.includes("booking") && item("/bookings", "list", "My bookings", path.startsWith("/bookings"))}
         {review && item("/search", "search", "Search", path.startsWith("/search"))}
         <Bell />
         {owner && item("/studio", "list", "Studio bookings", path.startsWith("/studio"))}

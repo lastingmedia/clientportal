@@ -1,0 +1,81 @@
+import { db } from "../db";
+import { ownerEmails } from "../auth";
+import { log } from "../log";
+import { sendMail } from "../mail";
+import { baseUrl } from "../notify";
+import { dollars } from "./pricing";
+import { getRoom } from "./availability";
+import { getSetting, setSetting } from "../settings";
+
+// Emails for bookings and payments. Plain text (the mailer wraps them in the branded layout), sent after the fact and never
+// allowed to fail the action that caused them: a mail problem is logged, not thrown.
+type B = { id: number; room_id: number; start_at: string; end_at: string; client_name: string; client_email: string; amount_due_cents: number; deposit_cents: number; manage_token: string };
+const booking = (id: number) => db.prepare("SELECT id, room_id, start_at, end_at, client_name, client_email, amount_due_cents, deposit_cents, manage_token FROM studio_bookings WHERE id = ?").get(id) as B | undefined;
+
+const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"], DAYS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
+const clock = (s: string) => { const h = Number(s.slice(11, 13)); return `${h % 12 || 12}:${s.slice(14, 16)} ${h < 12 ? "AM" : "PM"}`; };
+export const when = (start: string, end: string) => {
+  const d = new Date(Date.UTC(+start.slice(0, 4), +start.slice(5, 7) - 1, +start.slice(8, 10)));
+  return `${DAYS[d.getUTCDay()]}, ${MONTHS[d.getUTCMonth()]} ${d.getUTCDate()}, ${d.getUTCFullYear()}, ${clock(start)} to ${clock(end)}`;
+};
+const roomName = (b: B) => getRoom(b.room_id)?.name ?? "the studio";
+const safe = (what: string, p: Promise<unknown>) => p.catch((e) => log.error(`studio mail failed: ${what}`, e));
+// an admin can be listed twice (in OWNER_EMAILS and as an account), so each address is mailed once
+const team = (subject: string, text: string) => Promise.all([...new Set(ownerEmails().map((e) => e.toLowerCase()))].map((to) => sendMail(to, subject, text)));
+
+// A problem the team should know about (a failed payment job, a bad webhook). Throttled to one email per kind every 6 hours.
+export function alert(key: string, subject: string, body: string) {
+  try {
+    const k = `studio_alert_${key}`.slice(0, 80), last = Number(getSetting(k) ?? 0);
+    if (Date.now() - last < 6 * 3600_000) return;
+    setSetting(k, String(Date.now()));
+    void safe("alert", team(`Studio alert: ${subject}`, `${body}\n\n${baseUrl() ?? ""}/studio`));
+  } catch (e) { log.error("studio alert failed", e); }
+}
+
+export function bookingConfirmed(id: number, newAccountLink?: string | null) {
+  const b = booking(id); if (!b) return;
+  const base = baseUrl() ?? "";
+  const lines = [`Hi ${b.client_name.split(" ")[0]},`, "", `You're booked: ${roomName(b)}, ${when(b.start_at, b.end_at)}.`, "",
+    b.deposit_cents >= b.amount_due_cents ? `Paid in full: ${dollars(b.amount_due_cents)}.` : `Paid now: ${dollars(b.deposit_cents)} deposit. The remaining ${dollars(b.amount_due_cents - b.deposit_cents)} is charged to your card when your session ends.`, ""];
+  if (newAccountLink) lines.push("We set up an account for you so you can see your bookings. Choose a password here (the link works once and expires in 7 days):", newAccountLink, "");
+  else lines.push(`See your bookings: ${base}/bookings`, "");
+  void safe("confirmation", sendMail(b.client_email, `You're booked: ${roomName(b)}, ${when(b.start_at, b.end_at)}`, lines.join("\n"), { cta: { label: newAccountLink ? "Set your password" : "View your bookings", url: newAccountLink ?? `${base}/bookings` } }));
+  void safe("confirmation (team)", team(`New booking: ${b.client_name}, ${roomName(b)}, ${when(b.start_at, b.end_at)}`, `${b.client_name} (${b.client_email}) booked ${roomName(b)}, ${when(b.start_at, b.end_at)}.\nTotal ${dollars(b.amount_due_cents)}, paid now ${dollars(b.deposit_cents)}.\n\n${base}/studio`));
+}
+
+export function cancelled(id: number, refundedCents: number, refundEligible: boolean) {
+  const b = booking(id); if (!b) return;
+  const t = [`Hi ${b.client_name.split(" ")[0]},`, "", `Your booking for ${roomName(b)}, ${when(b.start_at, b.end_at)} has been cancelled.`, "",
+    refundedCents > 0 ? `We've refunded ${dollars(refundedCents)} to your card. It can take 5 to 10 business days to appear.` : refundEligible ? "" : "Under our cancellation policy this booking isn't eligible for a refund."].filter((x, i, a) => x !== "" || a[i - 1] !== "");
+  void safe("cancellation", sendMail(b.client_email, `Booking cancelled: ${roomName(b)}, ${when(b.start_at, b.end_at)}`, t.join("\n")));
+}
+
+export function conflictRefunded(id: number, refundedCents: number) {
+  const b = booking(id); if (!b) return;
+  void safe("conflict", sendMail(b.client_email, "Your payment was refunded", `Hi ${b.client_name.split(" ")[0]},\n\nYour payment arrived after the time you chose had been taken by someone else, so we couldn't confirm ${roomName(b)}, ${when(b.start_at, b.end_at)}. We've refunded ${dollars(refundedCents)} to your card in full. We're sorry, please book another time at ${baseUrl() ?? ""}/book.`));
+}
+
+type C = { id: number; booking_id: number; charge_type: string; amount_cents: number; payment_link_url: string | null; failure_message: string; reminders_sent: number };
+const charge = (id: number) => db.prepare("SELECT id, booking_id, charge_type, amount_cents, payment_link_url, failure_message, reminders_sent FROM studio_charges WHERE id = ?").get(id) as C | undefined;
+const label = (t: string) => ({ deposit: "deposit", full: "session payment", balance: "remaining balance", overage: "overtime and extras", addon: "add-ons", custom: "additional charge" } as Record<string, string>)[t] ?? t;
+
+// The card on file didn't work: the customer gets a payment link, the team an alert.
+export function chargeFailed(chargeId: number) {
+  const c = charge(chargeId); const b = c && booking(c.booking_id); if (!c || !b) return;
+  const link = c.payment_link_url ? `\nPay securely here: ${c.payment_link_url}\n` : "\nPlease contact us to arrange payment.\n";
+  void safe("charge failed", sendMail(b.client_email, `Payment needed: ${dollars(c.amount_cents)} for your ${roomName(b)} session`, `Hi ${b.client_name.split(" ")[0]},\n\nWe couldn't charge your card for the ${label(c.charge_type)} of ${dollars(c.amount_cents)} for ${roomName(b)}, ${when(b.start_at, b.end_at)}.${link}\nThank you.`, c.payment_link_url ? { cta: { label: "Pay now", url: c.payment_link_url } } : {}));
+  void safe("charge failed (team)", team(`Payment failed: ${b.client_name}, ${dollars(c.amount_cents)}`, `The ${label(c.charge_type)} of ${dollars(c.amount_cents)} for ${b.client_name} (${b.client_email}), ${roomName(b)}, ${when(b.start_at, b.end_at)} could not be collected.\nReason: ${c.failure_message || "card declined"}.\nThe customer has been emailed a payment link and will get reminders.\n\n${baseUrl() ?? ""}/studio`));
+}
+export function chargeReminder(chargeId: number, n: number, of: number) {
+  const c = charge(chargeId); const b = c && booking(c.booking_id); if (!c || !b) return;
+  void safe("reminder", sendMail(b.client_email, `Reminder: ${dollars(c.amount_cents)} is still unpaid for your ${roomName(b)} session`, `Hi ${b.client_name.split(" ")[0]},\n\nThis is reminder ${n} of ${of}. The ${label(c.charge_type)} of ${dollars(c.amount_cents)} for ${roomName(b)}, ${when(b.start_at, b.end_at)} hasn't been paid.\n${c.payment_link_url ? `\nPay securely here: ${c.payment_link_url}\n` : "\nPlease contact us to arrange payment.\n"}\nThank you.`, c.payment_link_url ? { cta: { label: "Pay now", url: c.payment_link_url } } : {}));
+}
+export function chargeEscalated(chargeId: number) {
+  const c = charge(chargeId); const b = c && booking(c.booking_id); if (!c || !b) return;
+  void safe("escalation", team(`Unpaid after ${c.reminders_sent} reminders: ${b.client_name}, ${dollars(c.amount_cents)}`, `${b.client_name} (${b.client_email}) still hasn't paid the ${label(c.charge_type)} of ${dollars(c.amount_cents)} for ${roomName(b)}, ${when(b.start_at, b.end_at)}, after ${c.reminders_sent} reminders. It needs a personal follow-up, or void the charge if it was settled another way.\n\n${baseUrl() ?? ""}/studio`));
+}
+export function chargeReceipt(chargeId: number) {
+  const c = charge(chargeId); const b = c && booking(c.booking_id); if (!c || !b || c.charge_type === "deposit" || c.charge_type === "full") return; // checkout is covered by the confirmation
+  void safe("receipt", sendMail(b.client_email, `Receipt: ${dollars(c.amount_cents)} for your ${roomName(b)} session`, `Hi ${b.client_name.split(" ")[0]},\n\nWe received your payment of ${dollars(c.amount_cents)} (${label(c.charge_type)}) for ${roomName(b)}, ${when(b.start_at, b.end_at)}. Thank you.`));
+}

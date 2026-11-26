@@ -99,8 +99,9 @@ export function rescheduleBooking(id: number, newStartRaw: unknown, by: string, 
     let check = b.engineer_id ? checkSlot(b.room_id, newStart, newEnd, { ...base, engineerId: b.engineer_id }) : ({ ok: false, reason: "" } as const);
     if (!check.ok) check = checkSlot(b.room_id, newStart, newEnd, base);
     if (!check.ok) return slotFail(check.reason);
-    // (Phase 2: a pending balance charge moves with the booking, as in the plugin)
-    db.prepare("UPDATE studio_bookings SET start_at = ?, end_at = ?, engineer_id = ?, updated_at = ? WHERE id = ?").run(newStart, newEnd, check.engineerId || null, Date.now(), id);
+    // a balance still waiting to be charged moves with the booking (it is charged when the session ends)
+    db.prepare("UPDATE studio_bookings SET start_at = ?, end_at = ?, engineer_id = ?, updated_at = ?" + (b.balance_charge_status === "pending" ? ", balance_due_at = ?" : "") + " WHERE id = ?")
+      .run(...[newStart, newEnd, check.engineerId || null, Date.now(), ...(b.balance_charge_status === "pending" ? [newEnd] : []), id]);
     const changed = (b.engineer_id ?? 0) !== check.engineerId;
     logEvent("booking_rescheduled", id, { from: b.start_at, to: newStart, engineerChanged: changed }, by);
     return { engineerChanged: changed };
@@ -128,17 +129,49 @@ export function abandonStaleHolds(): number {
   return db.prepare("UPDATE studio_bookings SET status = 'abandoned', updated_at = ? WHERE status = 'pending' AND hold_expires_at IS NOT NULL AND hold_expires_at < ?").run(Date.now(), addMinutes(nowLocal(), -120)).changes;
 }
 
+export type BookingFull = BookingRow & {
+  booking_type: string; client_id: string | null; client_name: string; client_email: string; client_phone: string; amount_due_cents: number; deposit_cents: number;
+  hold_expires_at: string | null; manage_token: string; stripe_customer_id: string | null; stripe_payment_intent_id: string | null; stripe_payment_method_id: string | null; balance_due_at: string | null; payment_flag: string;
+};
+export const loadBooking = (id: number) => db.prepare("SELECT * FROM studio_bookings WHERE id = ?").get(id) as BookingFull | undefined;
+export const loadBookingByToken = (token: string) => db.prepare("SELECT * FROM studio_bookings WHERE manage_token = ?").get(token) as BookingFull | undefined;
+export const writeEvent = logEvent;
+
+// Called when the checkout payment succeeds (from the webhook). Normally the hold is still live and this just confirms. If the customer
+// took longer than the hold, the slot is re-checked under the transaction; should it have been taken meanwhile this reports a
+// conflict and the caller refunds the payment rather than double-booking the studio.
+export function confirmPaidBooking(id: number): "confirmed" | "noop" | "conflict" {
+  return db.transaction((): "confirmed" | "noop" | "conflict" => {
+    const b = loadBooking(id);
+    if (!b || b.status === "confirmed") return "noop";
+    if (b.status !== "pending" && b.status !== "abandoned") return "conflict";
+    const holdLive = !!b.hold_expires_at && b.hold_expires_at > nowLocal();
+    let engineer = b.engineer_id ?? 0;
+    if (!holdLive) {
+      let check = checkSlot(b.room_id, b.start_at, b.end_at, { audience: "staff", excludeBookingId: b.id, engineerId: engineer });
+      if (!check.ok) check = checkSlot(b.room_id, b.start_at, b.end_at, { audience: "staff", excludeBookingId: b.id });
+      if (!check.ok) return "conflict";
+      engineer = check.engineerId;
+    }
+    db.prepare("UPDATE studio_bookings SET status = 'confirmed', engineer_id = ?, hold_expires_at = NULL, updated_at = ? WHERE id = ?").run(engineer || null, Date.now(), id);
+    logEvent("booking_confirmed", id, { holdWasLive: holdLive }, null);
+    return "confirmed";
+  }).immediate();
+}
+
 // ---- reading ------------------------------------------------------------------------------------------------------------
 export type BookingView = {
   id: number; roomId: number; roomName: string; status: string; type: string; startAt: string; endAt: string; engineerId: number | null; engineerName: string | null;
   clientId: string | null; clientName: string; clientEmail: string; clientPhone: string; showTitle: string; attendeeCount: number; notes: string;
   amountDueCents: number; depositCents: number; holdExpiresAt: string | null; createdAt: number;
   holdExpired?: boolean; // a pending checkout whose hold has run out: it no longer blocks the slot
+  paymentFlag: string; // balance_unpaid | charge_unpaid | ''
+  paidCents?: number; refundedCents?: number; // filled in by checkout.ts (the ledger lives there)
 };
 const withHold = (b: BookingView): BookingView => ({ ...b, holdExpired: b.status === "pending" && !!b.holdExpiresAt && b.holdExpiresAt <= nowLocal() });
 const COLS = `b.id, b.room_id AS roomId, r.name AS roomName, b.status, b.booking_type AS type, b.start_at AS startAt, b.end_at AS endAt, b.engineer_id AS engineerId, e.name AS engineerName,
   b.client_id AS clientId, b.client_name AS clientName, b.client_email AS clientEmail, b.client_phone AS clientPhone, b.show_title AS showTitle, b.attendee_count AS attendeeCount, b.notes,
-  b.amount_due_cents AS amountDueCents, b.deposit_cents AS depositCents, b.hold_expires_at AS holdExpiresAt, b.created_at AS createdAt`;
+  b.amount_due_cents AS amountDueCents, b.deposit_cents AS depositCents, b.hold_expires_at AS holdExpiresAt, b.created_at AS createdAt, b.payment_flag AS paymentFlag`;
 const FROM = "FROM studio_bookings b JOIN studio_rooms r ON r.id = b.room_id LEFT JOIN studio_engineers e ON e.id = b.engineer_id";
 
 export function listBookings(o: { from?: string; to?: string; roomId?: number; includeClosed?: boolean } = {}): BookingView[] {

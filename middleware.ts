@@ -7,17 +7,24 @@ export function middleware(req: NextRequest) {
   const prod = process.env.NODE_ENV === "production";
   const https = (process.env.APP_URL ?? "").startsWith("https://");
   const nonce = btoa(crypto.randomUUID());
+  // The public booking page (and only it) loads Stripe's card form, which needs Stripe's own origins. STRIPE_JS_URL lets a test point at a
+  // local stand-in for Stripe.js; it is ignored in production.
+  const pay = req.nextUrl.pathname === "/book";
+  let testOrigin = "";
+  if (pay && !prod && process.env.STRIPE_JS_URL) { try { testOrigin = ` ${new URL(process.env.STRIPE_JS_URL).origin}`; } catch {} }
+  const stripeScript = pay ? ` https://js.stripe.com${testOrigin}` : "";
 
   const csp = [
     "default-src 'self'",
     // Scripts run only if they carry this response's nonce (or were loaded by one that does). An injected
     // <script> or inline handler is blocked, and eval is off. 'wasm-unsafe-eval' lets pdf.js compile WebAssembly.
-    `script-src 'self' 'nonce-${nonce}' 'strict-dynamic' 'wasm-unsafe-eval'${prod ? "" : " 'unsafe-eval'"}`,
+    `script-src 'self' 'nonce-${nonce}' 'strict-dynamic' 'wasm-unsafe-eval'${prod ? "" : " 'unsafe-eval'"}${stripeScript}`,
     "style-src 'self' 'unsafe-inline'", // React inline style={…}; styles cannot execute code
-    "img-src 'self' data: blob:",
+    `img-src 'self' data: blob:${pay ? " https://*.stripe.com" : ""}`,
     "media-src 'self' blob:", // video playback, and a poster frame read from the file just picked
     "font-src 'self'",
-    `connect-src 'self'${prod ? "" : " ws: wss:"}`, // the app only ever talks to itself
+    `connect-src 'self'${prod ? "" : " ws: wss:"}${pay ? ` https://api.stripe.com${testOrigin}` : ""}`, // the app only talks to itself (the booking page also talks to Stripe)
+    ...(pay ? ["frame-src https://js.stripe.com https://hooks.stripe.com"] : []),
     "worker-src 'self' blob:", // pdf.js worker
     "object-src 'none'",
     "base-uri 'self'",

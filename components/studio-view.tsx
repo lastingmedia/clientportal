@@ -13,6 +13,8 @@ const clock = (s: string) => { const [h, m] = [Number(s.slice(11, 13)), s.slice(
 const hours = (min: number) => `${Math.floor(min / 60) ? `${Math.floor(min / 60)} hr` : ""}${Math.floor(min / 60) && min % 60 ? " " : ""}${min % 60 ? `${min % 60} min` : ""}`;
 const DURATIONS = Array.from({ length: 24 }, (_, i) => (i + 1) * 30);
 const STATUS: Record<string, { label: string; cls: string }> = { confirmed: { label: "Confirmed", cls: "s-approved" }, pending: { label: "Holding", cls: "s-in_review" }, cancelled: { label: "Cancelled", cls: "s-on_hold" }, abandoned: { label: "Abandoned", cls: "s-on_hold" } };
+type ChargeView = { id: number; type: string; description: string; amountCents: number; status: string; refundedCents: number; paidVia: string; failureMessage: string; paymentLinkUrl: string | null; remindersSent: number };
+const CHARGE_PILL: Record<string, string> = { succeeded: "s-approved", processing: "s-in_review", pending: "s-on_hold", failed: "s-in_review", cancelled: "s-on_hold" };
 const rates = (r: Room) => ({ hourly_rate_cents: r.hourlyRateCents, half_day_rate_cents: r.halfDayRateCents, full_day_rate_cents: r.fullDayRateCents });
 
 // The studio calendar for the team: upcoming bookings, a form to add one, and the actions on each (move, change engineer, cancel).
@@ -24,7 +26,8 @@ export default function StudioView({ rooms, engineers, bookings, clients, showCl
   const [msg, setMsg] = useState("");
   const [err, setErr] = useState("");
   const [busy, setBusy] = useState(false);
-  const [open, setOpen] = useState<{ id: number; what: "move" | "engineer" } | null>(null);
+  const [open, setOpen] = useState<{ id: number; what: "move" | "engineer" | "payments" } | null>(null);
+  const [charges, setCharges] = useState<ChargeView[] | null>(null);
   const [move, setMove] = useState("");
   const [free, setFree] = useState<number[]>([]);
 
@@ -46,6 +49,18 @@ export default function StudioView({ rooms, engineers, bookings, clients, showCl
     setOpen({ id, what: "engineer" }); setFree([]);
     const r = await fetch(`/api/studio/bookings/${id}`); const d = await r.json().catch(() => ({}));
     setFree(Array.isArray(d.freeEngineerIds) ? d.freeEngineerIds : []);
+  }
+
+  async function openPayments(id: number) {
+    setOpen({ id, what: "payments" }); setCharges(null);
+    const r = await fetch(`/api/studio/bookings/${id}`); const d = await r.json().catch(() => ({}));
+    setCharges(Array.isArray(d.charges) ? d.charges : []);
+  }
+  async function chargeAction(bookingId: number, c: ChargeView, action: "refund" | "void") {
+    const what = action === "refund" ? `Refund ${dollars(c.amountCents - c.refundedCents)} to the customer's card?` : "Stop chasing this unpaid charge?";
+    if (!confirm(what)) return;
+    const r = await call(`/api/studio/charges/${c.id}`, "POST", { action });
+    if (r.ok) { setMsg(action === "refund" ? "Refunded." : "Voided."); openPayments(bookingId); }
   }
 
   return (
@@ -88,7 +103,9 @@ export default function StudioView({ rooms, engineers, bookings, clients, showCl
                     <span className={`status-pill ${st.cls}`}>{st.label}</span>
                     <span style={{ flex: 1 }} />
                     <span className="badge">{b.engineerName ? `Engineer: ${b.engineerName}` : "No engineer"}</span>
-                    <span className="badge">{dollars(b.amountDueCents)}</span>
+                    <span className="badge">{b.type === "walkin" ? `${dollars(b.amountDueCents)}, paid outside` : `${dollars(b.amountDueCents)}, paid ${dollars(b.paidCents ?? 0)}${b.refundedCents ? `, refunded ${dollars(b.refundedCents)}` : ""}`}</span>
+                    {b.paymentFlag && <span className="status-pill s-in_review">{b.paymentFlag === "balance_unpaid" ? "Balance unpaid" : "Charge unpaid"}</span>}
+                    {b.type === "public" && <button disabled={busy} onClick={() => openPayments(b.id)}>Payments</button>}
                     {b.status === "confirmed" && (
                       <>
                         <button disabled={busy} onClick={() => { setOpen({ id: b.id, what: "move" }); setMove(b.startAt.slice(0, 16).replace(" ", "T")); }}>Move</button>
@@ -98,10 +115,28 @@ export default function StudioView({ rooms, engineers, bookings, clients, showCl
                     {live && <button className="danger" disabled={busy} onClick={async () => {
                       if (!confirm(`Cancel ${b.clientName}'s booking on ${day(b.startAt)}?`)) return;
                       const r = await call(`/api/studio/bookings/${b.id}`, "PATCH", { action: "cancel" });
-                      if (r.ok) setMsg(`Cancelled. Under the policy a refund is ${(r.data.result as { refundEligible: boolean }).refundEligible ? "due" : "not due"} (refunds arrive with online payments).`);
+                      if (r.ok) { const x = r.data.result as { refundEligible: boolean; refundedCents: number; refundErrors: string[] }; setMsg(x.refundErrors?.length ? `Cancelled, but a refund failed: ${x.refundErrors.join("; ")}. Refund it by hand in Stripe.` : x.refundedCents ? `Cancelled and refunded ${dollars(x.refundedCents)}.` : `Cancelled. Under the policy a refund is ${x.refundEligible ? "due, but nothing had been paid online" : "not due"}.`); }
                     }}>Cancel</button>}
                   </div>
                   {b.notes && <div className="badge" style={{ marginTop: 6, whiteSpace: "pre-wrap" }}>{b.notes}</div>}
+                  {open?.id === b.id && open.what === "payments" && (
+                    <div style={{ marginTop: 10, display: "grid", gap: 6 }}>
+                      {charges === null && <span className="badge">loading…</span>}
+                      {charges?.length === 0 && <span className="badge">No payments recorded.</span>}
+                      {charges?.map((c) => (
+                        <div key={c.id} style={{ display: "flex", gap: 10, alignItems: "center", flexWrap: "wrap", fontSize: 13 }}>
+                          <span className={`status-pill ${CHARGE_PILL[c.status] ?? "s-on_hold"}`}>{c.status === "succeeded" ? "Paid" : c.status === "failed" ? "Unpaid" : c.status}</span>
+                          <span>{c.description}</span><strong>{dollars(c.amountCents)}</strong>
+                          {c.refundedCents > 0 && <span className="badge">refunded {dollars(c.refundedCents)}</span>}
+                          {c.status === "failed" && <span className="badge">{c.failureMessage || "card problem"}; {c.remindersSent} reminders sent{c.paymentLinkUrl ? "" : "; no payment link"}</span>}
+                          <span style={{ flex: 1 }} />
+                          {c.status === "succeeded" && c.amountCents > c.refundedCents && <button className="danger" disabled={busy} onClick={() => chargeAction(b.id, c, "refund")}>Refund</button>}
+                          {(c.status === "failed" || c.status === "pending") && <button disabled={busy} onClick={() => chargeAction(b.id, c, "void")}>Void</button>}
+                        </div>
+                      ))}
+                      <div><button onClick={() => setOpen(null)}>Close</button></div>
+                    </div>
+                  )}
                   {open?.id === b.id && open.what === "move" && (
                     <form style={{ display: "flex", gap: 8, marginTop: 10, alignItems: "center", flexWrap: "wrap" }} onSubmit={async (e) => { e.preventDefault(); const r = await call(`/api/studio/bookings/${b.id}`, "PATCH", { action: "reschedule", startAt: move.replace("T", " ") }); if (r.ok) { setOpen(null); setMsg("Moved."); } }}>
                       <span className="badge">New start</span>

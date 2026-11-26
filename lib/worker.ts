@@ -3,6 +3,7 @@ import { log } from "./log";
 import { processDigests } from "./notify";
 import { checkStalledOnboarding } from "./onboarding";
 import { abandonStaleHolds } from "./studio/bookings";
+import { runBalanceSweep, runPendingRetries, runReminders } from "./studio/charges";
 
 const g = globalThis as unknown as { __digestTimer?: NodeJS.Timeout };
 const LEASE = "digest-worker";
@@ -27,6 +28,8 @@ export function startDigestWorker() {
         try { checkStalledOnboarding(); } catch (e) { log.error("onboarding check failed", e); }
         try { abandonStaleHolds(); } catch (e) { log.error("studio housekeeping failed", e); }
       }
+      // payments: charge balances that came due, retry charges that hit a system error, chase unpaid ones (all idempotent, so every tick is safe)
+      runBalanceSweep().then(runPendingRetries).then(() => runReminders()).catch((e) => log.error("payment sweep failed", e));
       processDigests().catch((e) => log.error("digest run failed", e));
     } catch (e) {
       log.error("digest worker tick failed", e);

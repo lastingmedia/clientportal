@@ -5,6 +5,8 @@ import TopBar from "@/components/topbar";
 import { currentUser } from "@/lib/auth";
 import { getStudioSettings, listBlackouts, listEngineers, listRooms } from "@/lib/studio/setup";
 import { studioTz } from "@/lib/studio/time";
+import * as stripe from "@/lib/studio/stripe";
+import { baseUrl } from "@/lib/notify";
 
 export const dynamic = "force-dynamic";
 
@@ -16,7 +18,8 @@ export default async function StudioSetupPage() {
     <>
       <TopBar><Link href="/studio">Studio</Link><span className="sep">/</span><span className="cur">Setup</span></TopBar>
       <div className="content"><div className="page">
-        <StudioSetupView rooms={listRooms()} engineers={listEngineers()} blackouts={listBlackouts()} settings={getStudioSettings()} timezone={studioTz()} />
+        <StudioSetupView rooms={listRooms()} engineers={listEngineers()} blackouts={listBlackouts()} settings={getStudioSettings()} timezone={studioTz()}
+          stripe={{ configured: stripe.isConfigured(), publishable: stripe.isPublishableConfigured(), testMode: stripe.isTestMode(), webhookSecret: stripe.hasWebhookSecret(), webhookUrl: `${baseUrl() ?? "https://your-site"}/api/stripe/webhook` }} />
       </div></div>
     </>
   );

@@ -43,7 +43,9 @@ const isInternal = (clientId: string) => !!db.prepare("SELECT 1 FROM clients WHE
 
 export const applicableSteps = (clientId: string): StepDef[] => {
   if (isInternal(clientId)) return [];
-  const on = new Set<string>(["core", ...clientServices(clientId)]);
+  const services = clientServices(clientId);
+  if (services.length > 0 && services.every((k) => k === "booking")) return []; // someone who only rents the studio isn't onboarded like a production client
+  const on = new Set<string>(["core", ...services]);
   return STEPS.filter((s) => on.has(s.service));
 };
 

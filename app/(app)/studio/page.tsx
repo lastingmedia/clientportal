@@ -3,7 +3,7 @@ import StudioView from "@/components/studio-view";
 import TopBar from "@/components/topbar";
 import { currentUser } from "@/lib/auth";
 import { db } from "@/lib/db";
-import { listBookings } from "@/lib/studio/bookings";
+import { listBookingsWithPayments } from "@/lib/studio/checkout";
 import { listEngineers, listRooms } from "@/lib/studio/setup";
 import { addDays, studioTz, todayLocal } from "@/lib/studio/time";
 
@@ -22,7 +22,7 @@ export default async function StudioPage({ searchParams }: { searchParams: Promi
       <TopBar brand="Lasting Media" />
       <div className="content"><div className="page">
         <StudioView rooms={listRooms()} engineers={listEngineers()} clients={clients} showClosed={closed} timezone={studioTz()}
-          bookings={listBookings({ from: addDays(today, -1), to: addDays(today, 90), includeClosed: closed })} />
+          bookings={listBookingsWithPayments({ from: addDays(today, -1), to: addDays(today, 90), includeClosed: closed })} />
       </div></div>
     </>
   );

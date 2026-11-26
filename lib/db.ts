@@ -336,6 +336,42 @@ function open() {
     created_at INTEGER NOT NULL
   );
   CREATE INDEX IF NOT EXISTS studio_event_log_booking ON studio_event_log(booking_id);`);
+  // payments (phase 2). The ledger has one row per Stripe PaymentIntent; the booking keeps the customer and card for later off-session charges.
+  db.exec(`CREATE TABLE IF NOT EXISTS studio_charges (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    booking_id INTEGER NOT NULL REFERENCES studio_bookings(id) ON DELETE CASCADE,
+    charge_type TEXT NOT NULL,                 -- deposit | full | balance | overage | addon | custom
+    dedupe_key TEXT NOT NULL UNIQUE,           -- the same logical charge can never be created twice
+    line_items TEXT,                           -- JSON
+    amount_cents INTEGER NOT NULL DEFAULT 0,
+    status TEXT NOT NULL DEFAULT 'pending',    -- pending | processing | succeeded | failed | cancelled
+    stripe_payment_intent_id TEXT,
+    failure_code TEXT NOT NULL DEFAULT '',
+    failure_message TEXT NOT NULL DEFAULT '',
+    attempts INTEGER NOT NULL DEFAULT 0,
+    payment_link_id TEXT,
+    payment_link_url TEXT,
+    failed_at INTEGER,
+    reminders_sent INTEGER NOT NULL DEFAULT 0,
+    next_reminder_at INTEGER,
+    escalated_at INTEGER,
+    paid_at INTEGER,
+    paid_via TEXT NOT NULL DEFAULT '',         -- checkout | card_on_file | payment_link
+    refunded_cents INTEGER NOT NULL DEFAULT 0,
+    created_by TEXT,
+    created_at INTEGER NOT NULL,
+    updated_at INTEGER NOT NULL
+  );
+  CREATE INDEX IF NOT EXISTS studio_charges_booking ON studio_charges(booking_id);
+  CREATE INDEX IF NOT EXISTS studio_charges_pi ON studio_charges(stripe_payment_intent_id);
+  CREATE INDEX IF NOT EXISTS studio_charges_status ON studio_charges(status, next_reminder_at);`);
+  for (const [col, ddl] of [
+    ["stripe_customer_id", "TEXT"], ["stripe_payment_intent_id", "TEXT"], ["stripe_payment_method_id", "TEXT"],
+    ["balance_due_at", "TEXT"],                                   // studio wall-clock time the remaining balance is charged
+    ["payment_flag", "TEXT NOT NULL DEFAULT ''"],                 // balance_unpaid | charge_unpaid
+    ["consent_at", "INTEGER"], ["consent_ip", "TEXT NOT NULL DEFAULT ''"], ["consent_version", "TEXT NOT NULL DEFAULT ''"],
+  ] as const) if (!has("studio_bookings", col)) db.exec(`ALTER TABLE studio_bookings ADD COLUMN ${col} ${ddl}`);
+  db.exec("CREATE INDEX IF NOT EXISTS studio_bookings_balance ON studio_bookings(balance_charge_status, balance_due_at)");
   // marketing consent: opt-in only, recorded with when and where it was given
   if (!has("users", "marketing_opt_in")) {
     db.exec("ALTER TABLE users ADD COLUMN marketing_opt_in INTEGER NOT NULL DEFAULT 0");

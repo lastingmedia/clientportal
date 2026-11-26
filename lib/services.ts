@@ -6,7 +6,7 @@ import type { User } from "./auth";
 export const SERVICES = [
   { key: "review", label: "Review", description: "Upload work, collect comments and approvals.", built: true },
   { key: "projects", label: "Project dashboard", description: "Project stages, dates and deliverables at a glance.", built: true },
-  { key: "booking", label: "Studio booking", description: "Book rooms and sessions, pay online.", built: false },
+  { key: "booking", label: "Studio booking", description: "Book rooms and sessions, pay online.", built: true },
 ] as const;
 
 export type ServiceKey = (typeof SERVICES)[number]["key"];

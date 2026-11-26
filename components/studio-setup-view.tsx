@@ -7,7 +7,8 @@ import { Icon } from "./icons";
 const DAYS = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
 const money = (c: number) => (c / 100).toFixed(2);
 const cents = (s: string) => Math.round(Number(s.replace(/[$,\s]/g, "")) * 100);
-type Settings = { bufferMinutes: number; holdMinutes: number; cancellationCutoffHours: number };
+type Settings = { bufferMinutes: number; holdMinutes: number; cancellationCutoffHours: number; reminderCount: number; reminderIntervalHours: number; overtimeRateCents: number; overtimeThresholdMinutes: number };
+export type StripeStatus = { configured: boolean; publishable: boolean; testMode: boolean; webhookSecret: boolean; webhookUrl: string };
 
 async function api(url: string, method: string, body?: object): Promise<{ ok: boolean; data: Record<string, unknown> }> {
   const r = await fetch(url, { method, headers: { "Content-Type": "application/json" }, body: body ? JSON.stringify(body) : undefined });
@@ -16,10 +17,11 @@ async function api(url: string, method: string, body?: object): Promise<{ ok: bo
 }
 
 // Where the studio is set up: opening rules, studios and their weekly hours, engineers, and blackout dates.
-export default function StudioSetupView({ rooms, engineers, blackouts, settings, timezone }: { rooms: Room[]; engineers: Engineer[]; blackouts: Blackout[]; settings: Settings; timezone: string }) {
+export default function StudioSetupView({ rooms, engineers, blackouts, settings, timezone, stripe }: { rooms: Room[]; engineers: Engineer[]; blackouts: Blackout[]; settings: Settings; timezone: string; stripe: StripeStatus }) {
   return (
     <>
       <div className="client-head"><div><h1>Studio setup</h1><p className="badge" style={{ margin: "4px 0 0" }}>Everything here uses studio time ({timezone.replace("_", " ")}).</p></div></div>
+      <PaymentsCard s={stripe} />
       <SettingsCard settings={settings} />
       <section className="csec">
         <div className="csec-head"><h2 className="csec-name">Studios</h2><span className="badge">Each studio has its own rates and weekly hours.</span></div>
@@ -60,7 +62,7 @@ function useSave() {
 const Msg = ({ err, note }: { err: string; note: string }) => <>{note && <span className="badge" role="status">{note}</span>}{err && <span className="err" role="alert">{err}</span>}</>;
 
 function SettingsCard({ settings }: { settings: Settings }) {
-  const [s, setS] = useState({ bufferMinutes: String(settings.bufferMinutes), holdMinutes: String(settings.holdMinutes), cancellationCutoffHours: String(settings.cancellationCutoffHours) });
+  const [s, setS] = useState({ bufferMinutes: String(settings.bufferMinutes), holdMinutes: String(settings.holdMinutes), cancellationCutoffHours: String(settings.cancellationCutoffHours), reminderCount: String(settings.reminderCount), reminderIntervalHours: String(settings.reminderIntervalHours), overtimeRate: (settings.overtimeRateCents / 100).toFixed(2), overtimeThresholdMinutes: String(settings.overtimeThresholdMinutes) });
   const { busy, err, note, run } = useSave();
   const field = (k: keyof typeof s, label: string, help: string) => (
     <label className="field" style={{ flex: "1 1 200px" }}><span>{label}</span><input inputMode="numeric" value={s[k]} onChange={(e) => setS({ ...s, [k]: e.target.value })} /><span className="badge">{help}</span></label>
@@ -68,11 +70,17 @@ function SettingsCard({ settings }: { settings: Settings }) {
   return (
     <section className="csec">
       <div className="csec-head"><h2 className="csec-name">Booking rules</h2></div>
-      <form className="vrow" style={{ display: "block", padding: 16, maxWidth: 860 }} onSubmit={(e) => { e.preventDefault(); run(() => api("/api/studio/settings", "PUT", { bufferMinutes: Number(s.bufferMinutes), holdMinutes: Number(s.holdMinutes), cancellationCutoffHours: Number(s.cancellationCutoffHours) })); }}>
+      <form className="vrow" style={{ display: "block", padding: 16, maxWidth: 860 }} onSubmit={(e) => { e.preventDefault(); run(() => api("/api/studio/settings", "PUT", { bufferMinutes: Number(s.bufferMinutes), holdMinutes: Number(s.holdMinutes), cancellationCutoffHours: Number(s.cancellationCutoffHours), reminderCount: Number(s.reminderCount), reminderIntervalHours: Number(s.reminderIntervalHours), overtimeRateCents: Math.round(Number(s.overtimeRate.replace(/[$,\s]/g, "")) * 100), overtimeThresholdMinutes: Number(s.overtimeThresholdMinutes) })); }}>
         <div style={{ display: "flex", gap: 14, flexWrap: "wrap" }}>
           {field("bufferMinutes", "Buffer after every session (minutes)", "Blocks the studio and the engineer after each booking.")}
           {field("holdMinutes", "Checkout hold (minutes)", "How long a customer's slot is held while they pay.")}
           {field("cancellationCutoffHours", "Free cancellation until (hours before)", "Cancel at least this early for a refund.")}
+        </div>
+        <div style={{ display: "flex", gap: 14, flexWrap: "wrap", marginTop: 12 }}>
+          {field("overtimeRate", "Overtime rate per hour ($)", "Shown in the customer's consent wording.")}
+          {field("overtimeThresholdMinutes", "Overtime starts after (minutes)", "Minutes into an extra hour before it is charged.")}
+          {field("reminderCount", "Unpaid-charge reminders", "Sent to the customer, then the team is told.")}
+          {field("reminderIntervalHours", "Hours between reminders", "")}
         </div>
         <div style={{ marginTop: 12, display: "flex", gap: 10, alignItems: "center" }}><button className="primary" disabled={busy}>Save</button><Msg err={err} note={note} /></div>
       </form>
@@ -195,5 +203,23 @@ function Blackouts({ blackouts, rooms }: { blackouts: Blackout[]; rooms: Room[] 
         <div style={{ marginTop: 8 }}><Msg err={err} note={note} /></div>
       </form>
     </div>
+  );
+}
+
+function PaymentsCard({ s }: { s: StripeStatus }) {
+  const row = (ok: boolean, label: string, help: string) => <li style={{ display: "flex", gap: 8, alignItems: "baseline", fontSize: 13 }}><span className={`status-pill ${ok ? "s-approved" : "s-in_review"}`}>{ok ? "Set" : "Missing"}</span><span><strong>{label}</strong> <span className="badge">{help}</span></span></li>;
+  return (
+    <section className="csec">
+      <div className="csec-head"><h2 className="csec-name">Payments (Stripe)</h2>{s.configured && <span className={`status-pill ${s.testMode ? "s-in_review" : "s-approved"}`}>{s.testMode ? "Test mode: no real money moves" : "Live"}</span>}</div>
+      <div className="vrow" style={{ display: "block", padding: 16, maxWidth: 860 }}>
+        <ul style={{ listStyle: "none", padding: 0, margin: 0, display: "grid", gap: 8 }}>
+          {row(s.configured, "STRIPE_SECRET_KEY", "Server setting. Never shown here.")}
+          {row(s.publishable, "STRIPE_PUBLISHABLE_KEY", "Needed for the card form on the booking page.")}
+          {row(s.webhookSecret, "STRIPE_WEBHOOK_SECRET", "The signing secret for the endpoint below. Without it payments can't confirm.")}
+        </ul>
+        <p className="badge" style={{ margin: "12px 0 0" }}>In the Stripe dashboard, add a webhook endpoint at <strong>{s.webhookUrl}</strong> for the events <em>payment_intent.succeeded</em>, <em>payment_intent.payment_failed</em> and <em>charge.refunded</em>. These are set in the server&apos;s environment, not here.</p>
+        {s.publishable && s.webhookSecret ? <p className="badge" style={{ margin: "8px 0 0" }}>Customers can book at <a href="/book" style={{ textDecoration: "underline" }}>/book</a>, once a studio is marked &quot;Open to customers&quot;.</p> : <p className="badge" style={{ margin: "8px 0 0" }}>Online booking stays switched off until all three are set.</p>}
+      </div>
+    </section>
   );
 }

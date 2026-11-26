@@ -8,10 +8,10 @@ const text = (v: unknown, max: number) => (typeof v === "string" ? v.replace(/\s
 const int = (v: unknown, lo: number, hi: number): number | null => (typeof v === "number" && Number.isInteger(v) && v >= lo && v <= hi ? v : null);
 
 // ---- studio-wide settings (defaults are the WordPress plugin's) ---------------------------------------------------------
-export type StudioSettings = { bufferMinutes: number; holdMinutes: number; cancellationCutoffHours: number };
-const DEFAULTS: StudioSettings = { bufferMinutes: 30, holdMinutes: 30, cancellationCutoffHours: 24 };
-const KEYS: Record<keyof StudioSettings, string> = { bufferMinutes: "studio_buffer_minutes", holdMinutes: "studio_hold_minutes", cancellationCutoffHours: "studio_cancel_cutoff_hours" };
-const RANGE: Record<keyof StudioSettings, [number, number]> = { bufferMinutes: [0, 240], holdMinutes: [5, 240], cancellationCutoffHours: [0, 720] };
+export type StudioSettings = { bufferMinutes: number; holdMinutes: number; cancellationCutoffHours: number; reminderCount: number; reminderIntervalHours: number; overtimeRateCents: number; overtimeThresholdMinutes: number };
+const DEFAULTS: StudioSettings = { bufferMinutes: 30, holdMinutes: 30, cancellationCutoffHours: 24, reminderCount: 7, reminderIntervalHours: 24, overtimeRateCents: 15000, overtimeThresholdMinutes: 10 };
+const KEYS: Record<keyof StudioSettings, string> = { bufferMinutes: "studio_buffer_minutes", holdMinutes: "studio_hold_minutes", cancellationCutoffHours: "studio_cancel_cutoff_hours", reminderCount: "studio_reminder_count", reminderIntervalHours: "studio_reminder_interval_hours", overtimeRateCents: "studio_overtime_rate_cents", overtimeThresholdMinutes: "studio_overtime_threshold_minutes" };
+const RANGE: Record<keyof StudioSettings, [number, number]> = { bufferMinutes: [0, 240], holdMinutes: [5, 240], cancellationCutoffHours: [0, 720], reminderCount: [0, 30], reminderIntervalHours: [1, 168], overtimeRateCents: [0, 10_000_000], overtimeThresholdMinutes: [0, 59] };
 
 export function getStudioSettings(): StudioSettings {
   const out = { ...DEFAULTS };
