@@ -1,5 +1,6 @@
 import { guard, json } from "@/lib/guard";
 import { getSlots, nextAvailableDate, type Audience } from "@/lib/studio/availability";
+import { refreshBusy } from "@/lib/studio/google";
 import { normDate } from "@/lib/studio/time";
 
 // Open times for a studio. `audience=public` previews exactly what a customer would be offered; `staff` is the team's view.
@@ -14,6 +15,7 @@ export async function GET(req: Request) {
   const duration = q.get("duration") ? Number(q.get("duration")) : undefined;
   if (duration !== undefined && (!Number.isInteger(duration) || duration < 5 || duration > 24 * 60)) return json({ error: "duration is minutes, from 5 to 1440" }, 400);
   const audience: Audience = q.get("audience") === "public" ? "public" : "staff";
+  await refreshBusy();
   const args = { audience, durationMinutes: duration };
   return json({ slots: getSlots(roomId, from, to, args), nextDate: from ? nextAvailableDate(roomId, from, args) : "" });
 }

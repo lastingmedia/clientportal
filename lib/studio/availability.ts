@@ -1,4 +1,5 @@
 import { db } from "../db";
+import { busyBlocks, calendarForRoom, clean, subtractInterval } from "./google";
 import { getStudioSettings, parseRoomIds } from "./setup";
 import { addDays, addMinutes, combine, dowOf, nowLocal, todayLocal } from "./time";
 
@@ -7,13 +8,14 @@ import { addDays, addMinutes, combine, dowOf, nowLocal, todayLocal } from "./tim
 // confirmed bookings, pending bookings whose hold hasn't expired, and blackouts. A slot is only OFFERED when an active
 // engineer cleared for that studio is free for the session plus buffer as well.
 // Checking here is advisory for display; the authoritative check runs again inside the write transaction (see bookings.ts).
-// (Google Calendar free/busy joins in Phase 3.)
+// Outside events on the studio's and the engineer's Google calendars block time too (see google.ts): read from a cache that whoever is about to
+// compute availability refreshes first with `await refreshBusy()`, because this engine is synchronous.
 export const BOOKING_HORIZON_DAYS = 60;
 
-export type Room = { id: number; name: string; hourly_rate_cents: number; half_day_rate_cents: number; full_day_rate_cents: number; deposit_percent: number; min_notice_hours: number; session_increment_minutes: number; public_bookable: number; active: number };
+export type Room = { id: number; name: string; hourly_rate_cents: number; half_day_rate_cents: number; full_day_rate_cents: number; deposit_percent: number; min_notice_hours: number; session_increment_minutes: number; public_bookable: number; active: number; google_calendar_id: string };
 type EngineerRow = { id: number; room_ids: string; calendar_id: string };
 type Block = { start: string; end: string };
-type Ctx = { buffer: number; bookings: (Block & { roomId: number; engineerId: number })[]; blackouts: (Block & { roomId: number })[]; engineers: EngineerRow[] };
+type Ctx = { buffer: number; bookings: (Block & { roomId: number; engineerId: number })[]; blackouts: (Block & { roomId: number })[]; engineers: EngineerRow[]; google: Map<string, Block[]>; excluded: Block | null };
 
 export type Audience = "public" | "staff";
 export type SlotArgs = { audience?: Audience; excludeBookingId?: number; engineerId?: number; requireEngineer?: boolean };
@@ -36,14 +38,27 @@ function context(from: string, to: string, excludeBookingId = 0): Ctx {
   const blackouts = (db.prepare("SELECT room_id, start_at, end_at FROM studio_blackouts WHERE start_at < ? AND end_at > ?").all(t, f) as { room_id: number | null; start_at: string; end_at: string }[])
     .map((r) => ({ roomId: r.room_id ?? 0, start: r.start_at, end: r.end_at }));
   const engineers = db.prepare("SELECT id, room_ids, calendar_id FROM studio_engineers WHERE active = 1 ORDER BY priority, id").all() as EngineerRow[];
-  return { buffer, bookings, blackouts, engineers };
+  // the booking being moved must not be blocked by its own Google event
+  const ex = excludeBookingId ? (db.prepare("SELECT start_at, end_at FROM studio_bookings WHERE id = ?").get(excludeBookingId) as { start_at: string; end_at: string } | undefined) : undefined;
+  return { buffer, bookings, blackouts, engineers, google: new Map(), excluded: ex ? { start: ex.start_at, end: ex.end_at } : null };
 }
+
+const googleBusy = (c: Ctx, calendarId: string): Block[] => {
+  const id = clean(calendarId);
+  if (!id) return [];
+  let blocks = c.google.get(id);
+  if (!blocks) { blocks = busyBlocks(id); if (c.excluded) blocks = subtractInterval(blocks, c.excluded.start, c.excluded.end); c.google.set(id, blocks); }
+  return blocks;
+};
 
 const roomIsFree = (c: Ctx, room: Room, start: string, endBuf: string) =>
   !c.bookings.some((b) => b.roomId === room.id && overlaps(start, endBuf, b.start, b.end)) &&
-  !c.blackouts.some((b) => (b.roomId === 0 || b.roomId === room.id) && overlaps(start, endBuf, b.start, b.end));
+  !c.blackouts.some((b) => (b.roomId === 0 || b.roomId === room.id) && overlaps(start, endBuf, b.start, b.end)) &&
+  !googleBusy(c, calendarForRoom(room)).some((b) => overlaps(start, endBuf, b.start, b.end));
 
-const engineerIsFree = (c: Ctx, e: EngineerRow, start: string, endBuf: string) => !c.bookings.some((b) => b.engineerId === e.id && overlaps(start, endBuf, b.start, b.end));
+// an engineer's personal events count as busy (free/busy only: no details are ever read)
+const engineerIsFree = (c: Ctx, e: EngineerRow, start: string, endBuf: string) =>
+  !c.bookings.some((b) => b.engineerId === e.id && overlaps(start, endBuf, b.start, b.end)) && !googleBusy(c, e.calendar_id).some((b) => overlaps(start, endBuf, b.start, b.end));
 const canRunRoom = (e: EngineerRow, roomId: number) => { const ids = parseRoomIds(e.room_ids); return !ids.length || ids.includes(roomId); }; // no list = every studio
 
 // Active engineers cleared for this studio and free for the whole session plus buffer, in assignment-priority order.

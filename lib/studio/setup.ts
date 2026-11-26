@@ -1,5 +1,6 @@
 import { db } from "../db";
 import { getSetting, setSetting } from "../settings";
+import { clean as cleanCalendarId } from "./google";
 import { isHhmm, normLocal } from "./time";
 
 type Fail = { error: string; status: number };
@@ -21,7 +22,10 @@ export function getStudioSettings(): StudioSettings {
   }
   return out;
 }
+export const getGoogleSettings = () => ({ googleCalendarId: cleanCalendarId(getSetting("studio_google_calendar_id")), engineerInviteBusy: getSetting("studio_engineer_invite_busy") !== "0" });
 export function saveStudioSettings(patch: Record<string, unknown>): StudioSettings | Fail {
+  if (patch.googleCalendarId !== undefined) { if (typeof patch.googleCalendarId !== "string" || patch.googleCalendarId.length > 255) return { error: "googleCalendarId is a Google Calendar ID", status: 400 }; setSetting("studio_google_calendar_id", cleanCalendarId(patch.googleCalendarId) || null); }
+  if (patch.engineerInviteBusy !== undefined) { if (typeof patch.engineerInviteBusy !== "boolean") return { error: "engineerInviteBusy must be true or false", status: 400 }; setSetting("studio_engineer_invite_busy", patch.engineerInviteBusy ? "1" : "0"); }
   for (const k of Object.keys(KEYS) as (keyof StudioSettings)[]) {
     if (patch[k] === undefined) continue;
     const n = int(patch[k], RANGE[k][0], RANGE[k][1]);
@@ -36,14 +40,14 @@ export type Rule = { day: number; start: string; end: string };
 export type Room = {
   id: number; name: string; slug: string; code: string; description: string;
   hourlyRateCents: number; halfDayRateCents: number; fullDayRateCents: number; depositPercent: number;
-  minNoticeHours: number; sessionIncrementMinutes: number; publicBookable: boolean; active: boolean; sortOrder: number; rules: Rule[];
+  minNoticeHours: number; sessionIncrementMinutes: number; publicBookable: boolean; active: boolean; sortOrder: number; googleCalendarId: string; rules: Rule[];
 };
-type RoomRow = { id: number; name: string; slug: string; code: string; description: string; hourly_rate_cents: number; half_day_rate_cents: number; full_day_rate_cents: number; deposit_percent: number; min_notice_hours: number; session_increment_minutes: number; public_bookable: number; active: number; sort_order: number };
+type RoomRow = { id: number; name: string; slug: string; code: string; description: string; hourly_rate_cents: number; half_day_rate_cents: number; full_day_rate_cents: number; deposit_percent: number; min_notice_hours: number; session_increment_minutes: number; public_bookable: number; active: number; sort_order: number; google_calendar_id: string };
 
 const roomOf = (r: RoomRow, rules: Rule[]): Room => ({
   id: r.id, name: r.name, slug: r.slug, code: r.code, description: r.description,
   hourlyRateCents: r.hourly_rate_cents, halfDayRateCents: r.half_day_rate_cents, fullDayRateCents: r.full_day_rate_cents, depositPercent: r.deposit_percent,
-  minNoticeHours: r.min_notice_hours, sessionIncrementMinutes: r.session_increment_minutes, publicBookable: !!r.public_bookable, active: !!r.active, sortOrder: r.sort_order, rules,
+  minNoticeHours: r.min_notice_hours, sessionIncrementMinutes: r.session_increment_minutes, publicBookable: !!r.public_bookable, active: !!r.active, sortOrder: r.sort_order, googleCalendarId: r.google_calendar_id, rules,
 });
 const rulesOf = (roomId: number): Rule[] =>
   (db.prepare("SELECT day_of_week AS day, start_time AS start, end_time AS end FROM studio_availability_rules WHERE room_id = ? AND active = 1 ORDER BY day_of_week, start_time").all(roomId) as Rule[]);
@@ -82,6 +86,7 @@ function cleanRoom(b: RoomInput, partial: boolean): { fields: Record<string, str
   const need = (k: string) => !partial && b[k as keyof RoomInput] === undefined;
   if (b.name !== undefined || need("name")) { const n = text(b.name, 120); if (!n) return { error: "Give the studio a name", status: 400 }; f.name = n; }
   if (b.code !== undefined) f.code = text(b.code, 20);
+  if (b.googleCalendarId !== undefined) { if (typeof b.googleCalendarId !== "string" || b.googleCalendarId.length > 255) return { error: "The Google calendar ID is too long", status: 400 }; f.google_calendar_id = cleanCalendarId(b.googleCalendarId); }
   if (b.description !== undefined) f.description = typeof b.description === "string" ? b.description.trim().slice(0, 4000) : "";
   for (const [k, col] of [["hourlyRateCents", "hourly_rate_cents"], ["halfDayRateCents", "half_day_rate_cents"], ["fullDayRateCents", "full_day_rate_cents"]] as const) {
     if (b[k] === undefined) continue;

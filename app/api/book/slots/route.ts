@@ -1,6 +1,7 @@
 import { clientIp, json } from "@/lib/guard";
 import { limited } from "@/lib/ratelimit";
 import { getSlots, nextAvailableDate } from "@/lib/studio/availability";
+import { refreshBusy } from "@/lib/studio/google";
 import { MAX_HOURS, MIN_HOURS, publicRooms } from "@/lib/studio/checkout";
 import { addDays, normDate, todayLocal } from "@/lib/studio/time";
 
@@ -20,6 +21,7 @@ export async function GET(req: Request) {
   if (!from || !to) return json({ error: "Dates look like 2026-12-31" }, 400);
   const hours = Number(q.get("duration"));
   const duration = Number.isInteger(hours) && hours >= MIN_HOURS && hours <= MAX_HOURS ? hours : MIN_HOURS;
+  await refreshBusy(); // outside events on the studio and engineer calendars block times
   const args = { audience: "public" as const, durationMinutes: duration * 60 };
   const slots = getSlots(room.id, from, to < addDays(from, 31) ? to : addDays(from, 31), args);
   // an empty range says when the next opening is, so an empty month never reads as "booked out for good"

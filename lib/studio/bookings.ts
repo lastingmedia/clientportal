@@ -62,6 +62,7 @@ export function createWalkin(b: BookingInput, by: string): { id: number } | Fail
       amount, amount, // settled outside the system: the deposit mirrors the full amount so nothing downstream reads a false balance due
       crypto.randomBytes(24).toString("hex"), by, now, now);
     const id = Number(r.lastInsertRowid);
+    db.prepare("UPDATE studio_bookings SET google_dirty = 1 WHERE id = ?").run(id); // a confirmed booking goes on the calendar
     logEvent("walkin_created", id, { engineerId: check.engineerId }, by);
     return { id };
   }).immediate();
@@ -80,7 +81,7 @@ export function cancelBooking(id: number, by: string, forceRefund?: boolean): { 
     if (b.status !== "confirmed" && b.status !== "pending") return { error: "This booking can no longer be changed", status: 409 };
     const hours = minutesBetween(nowLocal(), b.start_at) / 60;
     const eligible = forceRefund === undefined ? hours >= getStudioSettings().cancellationCutoffHours : forceRefund;
-    db.prepare("UPDATE studio_bookings SET status = 'cancelled', hold_expires_at = NULL, updated_at = ?" + (b.balance_charge_status === "pending" ? ", balance_charge_status = 'cancelled'" : "") + " WHERE id = ?").run(Date.now(), id);
+    db.prepare("UPDATE studio_bookings SET status = 'cancelled', hold_expires_at = NULL, google_dirty = 1, updated_at = ?" + (b.balance_charge_status === "pending" ? ", balance_charge_status = 'cancelled'" : "") + " WHERE id = ?").run(Date.now(), id);
     logEvent("booking_cancelled", id, { by, refundEligible: eligible, hoursUntilStart: Math.round(hours * 10) / 10 }, by);
     return { refundEligible: eligible, hoursUntilStart: hours };
   }).immediate();
@@ -100,7 +101,7 @@ export function rescheduleBooking(id: number, newStartRaw: unknown, by: string, 
     if (!check.ok) check = checkSlot(b.room_id, newStart, newEnd, base);
     if (!check.ok) return slotFail(check.reason);
     // a balance still waiting to be charged moves with the booking (it is charged when the session ends)
-    db.prepare("UPDATE studio_bookings SET start_at = ?, end_at = ?, engineer_id = ?, updated_at = ?" + (b.balance_charge_status === "pending" ? ", balance_due_at = ?" : "") + " WHERE id = ?")
+    db.prepare("UPDATE studio_bookings SET start_at = ?, end_at = ?, engineer_id = ?, google_dirty = 1, engineer_conflict_at = NULL, updated_at = ?" + (b.balance_charge_status === "pending" ? ", balance_due_at = ?" : "") + " WHERE id = ?")
       .run(...[newStart, newEnd, check.engineerId || null, Date.now(), ...(b.balance_charge_status === "pending" ? [newEnd] : []), id]);
     const changed = (b.engineer_id ?? 0) !== check.engineerId;
     logEvent("booking_rescheduled", id, { from: b.start_at, to: newStart, engineerChanged: changed }, by);
@@ -117,7 +118,7 @@ export function reassignEngineer(id: number, engineerIdRaw: unknown, by: string)
     if (b.status !== "confirmed") return { error: "This booking can no longer be changed", status: 409 };
     const check = checkSlot(b.room_id, b.start_at, b.end_at, { audience: "staff", excludeBookingId: b.id, engineerId });
     if (!check.ok) return { error: check.reason === "engineer_busy" ? "That engineer isn't free for this session." : (REASON_TEXT[check.reason] ?? "Not available"), status: 409, reason: check.reason };
-    db.prepare("UPDATE studio_bookings SET engineer_id = ?, updated_at = ? WHERE id = ?").run(engineerId, Date.now(), id);
+    db.prepare("UPDATE studio_bookings SET engineer_id = ?, google_dirty = 1, engineer_conflict_at = NULL, updated_at = ? WHERE id = ?").run(engineerId, Date.now(), id);
     logEvent("engineer_reassigned", id, { engineerId }, by);
     return OK;
   }).immediate();
@@ -132,7 +133,7 @@ export function abandonStaleHolds(): number {
 export type BookingFull = BookingRow & {
   booking_type: string; client_id: string | null; client_name: string; client_email: string; client_phone: string; amount_due_cents: number; deposit_cents: number;
   notes: string; show_title: string; show_description: string; attendee_count: number;
-  hold_expires_at: string | null; manage_token: string; stripe_customer_id: string | null; stripe_payment_intent_id: string | null; stripe_payment_method_id: string | null; balance_due_at: string | null; payment_flag: string;
+  hold_expires_at: string | null; manage_token: string; google_event_id: string | null; google_calendar_id: string | null; google_dirty: number; engineer_conflict_at: number | null; stripe_customer_id: string | null; stripe_payment_intent_id: string | null; stripe_payment_method_id: string | null; balance_due_at: string | null; payment_flag: string;
 };
 export const loadBooking = (id: number) => db.prepare("SELECT * FROM studio_bookings WHERE id = ?").get(id) as BookingFull | undefined;
 export const loadBookingByToken = (token: string) => db.prepare("SELECT * FROM studio_bookings WHERE manage_token = ?").get(token) as BookingFull | undefined;
@@ -154,7 +155,7 @@ export function confirmPaidBooking(id: number): "confirmed" | "noop" | "conflict
       if (!check.ok) return "conflict";
       engineer = check.engineerId;
     }
-    db.prepare("UPDATE studio_bookings SET status = 'confirmed', engineer_id = ?, hold_expires_at = NULL, updated_at = ? WHERE id = ?").run(engineer || null, Date.now(), id);
+    db.prepare("UPDATE studio_bookings SET status = 'confirmed', engineer_id = ?, hold_expires_at = NULL, google_dirty = 1, updated_at = ? WHERE id = ?").run(engineer || null, Date.now(), id);
     logEvent("booking_confirmed", id, { holdWasLive: holdLive }, null);
     return "confirmed";
   }).immediate();
@@ -167,12 +168,14 @@ export type BookingView = {
   amountDueCents: number; depositCents: number; holdExpiresAt: string | null; createdAt: number;
   holdExpired?: boolean; // a pending checkout whose hold has run out: it no longer blocks the slot
   paymentFlag: string; // balance_unpaid | charge_unpaid | ''
+  engineerConflict?: boolean; // the engineer's own calendar clashes with this session
+  onCalendar?: boolean;       // the booking has an event on Google Calendar
   paidCents?: number; refundedCents?: number; // filled in by checkout.ts (the ledger lives there)
 };
-const withHold = (b: BookingView): BookingView => ({ ...b, holdExpired: b.status === "pending" && !!b.holdExpiresAt && b.holdExpiresAt <= nowLocal() });
+const withHold = (b: BookingView): BookingView => ({ ...b, engineerConflict: !!b.engineerConflict, onCalendar: !!b.onCalendar, holdExpired: b.status === "pending" && !!b.holdExpiresAt && b.holdExpiresAt <= nowLocal() });
 const COLS = `b.id, b.room_id AS roomId, r.name AS roomName, b.status, b.booking_type AS type, b.start_at AS startAt, b.end_at AS endAt, b.engineer_id AS engineerId, e.name AS engineerName,
   b.client_id AS clientId, b.client_name AS clientName, b.client_email AS clientEmail, b.client_phone AS clientPhone, b.show_title AS showTitle, b.attendee_count AS attendeeCount, b.notes,
-  b.amount_due_cents AS amountDueCents, b.deposit_cents AS depositCents, b.hold_expires_at AS holdExpiresAt, b.created_at AS createdAt, b.payment_flag AS paymentFlag`;
+  b.amount_due_cents AS amountDueCents, b.deposit_cents AS depositCents, b.hold_expires_at AS holdExpiresAt, b.created_at AS createdAt, b.payment_flag AS paymentFlag, b.engineer_conflict_at IS NOT NULL AS engineerConflict, b.google_event_id IS NOT NULL AS onCalendar`;
 const FROM = "FROM studio_bookings b JOIN studio_rooms r ON r.id = b.room_id LEFT JOIN studio_engineers e ON e.id = b.engineer_id";
 
 export function listBookings(o: { from?: string; to?: string; roomId?: number; includeClosed?: boolean } = {}): BookingView[] {

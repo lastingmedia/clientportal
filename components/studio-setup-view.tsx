@@ -1,6 +1,6 @@
 "use client";
 import { useRouter } from "next/navigation";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import type { Addon } from "@/lib/studio/closeout";
 import type { Blackout, Engineer, Room, Rule } from "@/lib/studio/setup";
 import { Icon } from "./icons";
@@ -18,11 +18,12 @@ async function api(url: string, method: string, body?: object): Promise<{ ok: bo
 }
 
 // Where the studio is set up: opening rules, studios and their weekly hours, engineers, and blackout dates.
-export default function StudioSetupView({ rooms, engineers, blackouts, settings, timezone, stripe, addons }: { rooms: Room[]; engineers: Engineer[]; blackouts: Blackout[]; settings: Settings; timezone: string; stripe: StripeStatus; addons: Addon[] }) {
+export default function StudioSetupView({ rooms, engineers, blackouts, settings, timezone, stripe, addons, googleNotice }: { rooms: Room[]; engineers: Engineer[]; blackouts: Blackout[]; settings: Settings; timezone: string; stripe: StripeStatus; addons: Addon[]; googleNotice: string }) {
   return (
     <>
       <div className="client-head"><div><h1>Studio setup</h1><p className="badge" style={{ margin: "4px 0 0" }}>Everything here uses studio time ({timezone.replace("_", " ")}).</p></div></div>
       <PaymentsCard s={stripe} />
+      <GoogleCard notice={googleNotice} />
       <SettingsCard settings={settings} />
       <section className="csec">
         <div className="csec-head"><h2 className="csec-name">Studios</h2><span className="badge">Each studio has its own rates and weekly hours.</span></div>
@@ -125,15 +126,15 @@ function Hours({ rules, onChange }: { rules: Rule[]; onChange: (r: Rule[]) => vo
 }
 
 function RoomCard({ room }: { room?: Room }) {
-  const blank = { name: "", code: "", description: "", hourly: "0.00", half: "0.00", full: "0.00", deposit: "100", notice: "12", step: "60", publicBookable: false, active: true };
-  const init = room ? { name: room.name, code: room.code, description: room.description, hourly: money(room.hourlyRateCents), half: money(room.halfDayRateCents), full: money(room.fullDayRateCents), deposit: String(room.depositPercent), notice: String(room.minNoticeHours), step: String(room.sessionIncrementMinutes), publicBookable: room.publicBookable, active: room.active } : blank;
+  const blank = { name: "", code: "", description: "", hourly: "0.00", half: "0.00", full: "0.00", deposit: "100", notice: "12", step: "60", gcal: "", publicBookable: false, active: true };
+  const init = room ? { name: room.name, code: room.code, description: room.description, hourly: money(room.hourlyRateCents), half: money(room.halfDayRateCents), full: money(room.fullDayRateCents), deposit: String(room.depositPercent), notice: String(room.minNoticeHours), step: String(room.sessionIncrementMinutes), gcal: room.googleCalendarId, publicBookable: room.publicBookable, active: room.active } : blank;
   const [f, setF] = useState(init);
   const [rules, setRules] = useState<Rule[]>(room?.rules ?? []);
   const [open, setOpen] = useState(!room);
   const { busy, err, note, run } = useSave();
   const set = (k: keyof typeof f, v: string | boolean) => setF({ ...f, [k]: v });
   const text = (k: keyof typeof f, label: string, extra?: string) => <label className="field"><span>{label}</span><input value={String(f[k])} onChange={(e) => set(k, e.target.value)} />{extra && <span className="badge">{extra}</span>}</label>;
-  const body = () => ({ name: f.name, code: f.code, description: f.description, hourlyRateCents: cents(f.hourly), halfDayRateCents: cents(f.half), fullDayRateCents: cents(f.full), depositPercent: Number(f.deposit), minNoticeHours: Number(f.notice), sessionIncrementMinutes: Number(f.step), publicBookable: f.publicBookable, active: f.active, rules });
+  const body = () => ({ name: f.name, code: f.code, description: f.description, hourlyRateCents: cents(f.hourly), halfDayRateCents: cents(f.half), fullDayRateCents: cents(f.full), depositPercent: Number(f.deposit), minNoticeHours: Number(f.notice), sessionIncrementMinutes: Number(f.step), googleCalendarId: f.gcal, publicBookable: f.publicBookable, active: f.active, rules });
 
   return (
     <div className="vrow" style={{ display: "block", padding: 14, marginBottom: 0, opacity: room && !room.active ? 0.6 : 1 }}>
@@ -149,7 +150,7 @@ function RoomCard({ room }: { room?: Room }) {
           <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(170px, 1fr))", gap: 10 }}>
             {text("name", "Name")}{text("code", "Short code")}
             {text("hourly", "Rate per hour ($)", "1 to 3 hours")}{text("half", "Half-day rate per hour ($)", "4 to 7 hours")}{text("full", "Full-day rate per hour ($)", "8+ hours")}
-            {text("deposit", "Deposit (%)", "100 = paid in full at booking")}{text("notice", "Minimum notice (hours)")}{text("step", "Start times every (minutes)")}
+            {text("deposit", "Deposit (%)", "100 = paid in full at booking")}{text("notice", "Minimum notice (hours)")}{text("step", "Start times every (minutes)")}{text("gcal", "Google calendar ID", "This studio's calendar. Blank uses the default one.")}
           </div>
           <label className="field"><span>Description</span><textarea rows={2} value={f.description} onChange={(e) => set("description", e.target.value)} /></label>
           <div style={{ display: "flex", gap: 20, flexWrap: "wrap", fontSize: 13 }}>
@@ -170,10 +171,11 @@ function EngineerCard({ engineer, rooms }: { engineer?: Engineer; rooms: Room[] 
   const { busy, err, note, run } = useSave();
   return (
     <form className="vrow" style={{ display: "block", padding: 12, marginBottom: 0, opacity: engineer && !engineer.active ? 0.6 : 1 }}
-      onSubmit={async (e) => { e.preventDefault(); const ok = await run(() => api(engineer ? `/api/studio/engineers/${engineer.id}` : "/api/studio/engineers", engineer ? "PATCH" : "POST", { name: f.name, email: f.email, priority: Number(f.priority), roomIds: f.roomIds, active: f.active }), engineer ? "Saved" : "Engineer added"); if (ok && !engineer) setF(blank); }}>
+      onSubmit={async (e) => { e.preventDefault(); const ok = await run(() => api(engineer ? `/api/studio/engineers/${engineer.id}` : "/api/studio/engineers", engineer ? "PATCH" : "POST", { name: f.name, email: f.email, calendarId: f.calendarId, priority: Number(f.priority), roomIds: f.roomIds, active: f.active }), engineer ? "Saved" : "Engineer added"); if (ok && !engineer) setF(blank); }}>
       <div style={{ display: "flex", gap: 10, flexWrap: "wrap", alignItems: "flex-end" }}>
         <label className="field" style={{ flex: "1 1 160px" }}><span>{engineer ? "Name" : "New engineer"}</span><input value={f.name} onChange={(e) => setF({ ...f, name: e.target.value })} placeholder="Name" /></label>
         <label className="field" style={{ flex: "1 1 200px" }}><span>Email</span><input value={f.email} onChange={(e) => setF({ ...f, email: e.target.value })} /></label>
+        <label className="field" style={{ flex: "1 1 220px" }}><span>Google calendar <span className="badge">(free/busy)</span></span><input value={f.calendarId} onChange={(e) => setF({ ...f, calendarId: e.target.value })} placeholder="Their Google email" /></label>
         <label className="field" style={{ width: 90 }}><span>Priority</span><input inputMode="numeric" value={f.priority} onChange={(e) => setF({ ...f, priority: e.target.value })} /></label>
         <label style={{ display: "inline-flex", gap: 6, alignItems: "center", fontSize: 13, paddingBottom: 8 }}><input type="checkbox" checked={f.active} onChange={(e) => setF({ ...f, active: e.target.checked })} /> Active</label>
       </div>
@@ -250,5 +252,64 @@ function AddonRow({ addon }: { addon?: Addon }) {
       </div>
       <div style={{ marginTop: 6 }}><Msg err={err} note={note} /></div>
     </form>
+  );
+}
+
+type GStatus = { configured: boolean; validClientId: boolean; connected: boolean; redirectUri: string; lastError: string | null; defaultCalendarId: string; engineerInvitesBusy: boolean; calendars: { id: string; label: string; status: string; error: string | null }[] };
+const NOTICE: Record<string, { ok: boolean; text: string }> = { connected: { ok: true, text: "Google Calendar is connected." }, state: { ok: false, text: "That connection attempt expired or didn't come from you. Try again." }, error: { ok: false, text: "Google couldn't connect. The reason is shown below." } };
+
+function GoogleCard({ notice }: { notice: string }) {
+  const [s, setS] = useState<GStatus | null>(null);
+  const [cal, setCal] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState("");
+  const [note, setNote] = useState("");
+  const load = () => fetch("/api/google/status").then((r) => r.json()).then((d: GStatus) => { setS(d); setCal(d.defaultCalendarId === "primary" ? "" : d.defaultCalendarId); }).catch(() => setErr("Couldn't load the Google status."));
+  useEffect(() => { load(); }, []);
+  async function act(fn: () => Promise<Response>, done: string) {
+    setBusy(true); setErr(""); setNote("");
+    const r = await fn(); const d = await r.json().catch(() => ({}));
+    setBusy(false);
+    if (!r.ok) { setErr(d.error ?? "Something went wrong"); return null; }
+    setNote(done); load(); return d;
+  }
+  const post = (url: string, body?: object) => fetch(url, { method: "POST", headers: { "Content-Type": "application/json" }, body: body ? JSON.stringify(body) : undefined });
+  const n = NOTICE[notice];
+  const pill = (st: string) => <span className={`status-pill ${st === "ok" ? "s-approved" : st === "unreadable" ? "s-in_review" : "s-on_hold"}`}>{st === "ok" ? "Readable" : st === "unreadable" ? "Can't read: slots blocked" : st === "pending" ? "Checking" : "Not connected"}</span>;
+  return (
+    <section className="csec">
+      <div className="csec-head"><h2 className="csec-name">Google Calendar</h2>{s && <span className={`status-pill ${s.connected ? "s-approved" : "s-on_hold"}`}>{s.connected ? "Connected" : "Not connected"}</span>}</div>
+      <div className="vrow" style={{ display: "block", padding: 16, maxWidth: 860 }}>
+        {n && <p className={n.ok ? "badge" : "err"} role="status" style={{ marginTop: 0 }}>{n.text}</p>}
+        <p className="badge" style={{ marginTop: 0 }}>Confirmed bookings go on the studio&apos;s calendar (the engineer is invited), and outside events on the studio and engineer calendars block those times from being booked.</p>
+        {s && !s.configured && <p className="err">Google isn&apos;t set up on the server yet. Set GOOGLE_CLIENT_ID and GOOGLE_CLIENT_SECRET (see the example env file), then add this redirect address to your Google Cloud OAuth client: <strong>{s.redirectUri}</strong></p>}
+        {s && s.configured && !s.validClientId && <p className="err">GOOGLE_CLIENT_ID doesn&apos;t look like a Google OAuth client ID. It should end in .apps.googleusercontent.com.</p>}
+        {s?.lastError && <p className="err" role="alert">Last problem: {s.lastError}</p>}
+        {s && s.configured && (
+          <div style={{ display: "flex", gap: 10, alignItems: "center", flexWrap: "wrap", margin: "8px 0" }}>
+            {!s.connected
+              ? <button className="primary" disabled={busy || !s.validClientId} onClick={async () => { const d = await act(() => post("/api/google/connect"), ""); if (d?.url) window.location.href = d.url; }}>Connect Google Calendar</button>
+              : <button className="danger" disabled={busy} onClick={() => { if (confirm("Disconnect Google Calendar? Bookings stop syncing, and outside events stop blocking times.")) act(() => post("/api/google/disconnect"), "Disconnected."); }}>Disconnect</button>}
+            <span className="badge">Redirect address for your Google Cloud client: {s.redirectUri}</span>
+          </div>
+        )}
+        {s?.connected && (
+          <>
+            <form style={{ display: "flex", gap: 10, flexWrap: "wrap", alignItems: "flex-end", margin: "12px 0" }} onSubmit={(e) => { e.preventDefault(); act(() => fetch("/api/studio/settings", { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ googleCalendarId: cal, engineerInviteBusy: s.engineerInvitesBusy }) }), "Saved"); }}>
+              <label className="field" style={{ flex: "1 1 260px" }}><span>Default calendar</span><input value={cal} onChange={(e) => setCal(e.target.value)} placeholder="primary (the connected account's own calendar)" /><span className="badge">Used by any studio without its own calendar ID.</span></label>
+              <button className="primary" disabled={busy}>Save</button>
+            </form>
+            <label style={{ display: "inline-flex", gap: 8, alignItems: "center", fontSize: 13 }}><input type="checkbox" checked={s.engineerInvitesBusy} disabled={busy} onChange={(e) => act(() => fetch("/api/studio/settings", { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ engineerInviteBusy: e.target.checked }) }), "Saved")} /> Show sessions as &quot;busy&quot; on engineers&apos; calendars <span className="badge">(off lets the conflict check see their personal events exactly)</span></label>
+            <h3 style={{ fontSize: 13, margin: "16px 0 6px" }}>Calendars the studio depends on</h3>
+            <div style={{ display: "grid", gap: 6 }}>
+              {s.calendars.map((c) => <div key={c.id} style={{ display: "flex", gap: 10, alignItems: "baseline", flexWrap: "wrap", fontSize: 13 }}>{pill(c.status)}<strong>{c.label}</strong><span className="badge">{c.id}</span>{c.error && <span className="err">{c.error}</span>}</div>)}
+              {s.calendars.length === 0 && <span className="badge">Add a studio or an engineer first.</span>}
+            </div>
+            <button style={{ marginTop: 10 }} onClick={load}>Check again</button>
+          </>
+        )}
+        <div style={{ marginTop: 8, display: "flex", gap: 10 }}>{note && <span className="badge" role="status">{note}</span>}{err && <span className="err" role="alert">{err}</span>}</div>
+      </div>
+    </section>
   );
 }

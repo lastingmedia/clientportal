@@ -1,11 +1,11 @@
 import { guard, json } from "@/lib/guard";
-import { getStudioSettings, saveStudioSettings } from "@/lib/studio/setup";
+import { getGoogleSettings, getStudioSettings, saveStudioSettings } from "@/lib/studio/setup";
 import { studioTz } from "@/lib/studio/time";
 
 export async function GET(req: Request) {
   const g = await guard(req, { admin: true });
   if ("error" in g) return g.error;
-  return json({ ...getStudioSettings(), timezone: studioTz() });
+  return json({ ...getStudioSettings(), ...getGoogleSettings(), timezone: studioTz() });
 }
 
 export async function PUT(req: Request) {
@@ -13,5 +13,5 @@ export async function PUT(req: Request) {
   if ("error" in g) return g.error;
   const b = await req.json().catch(() => ({}));
   const r = saveStudioSettings(b && typeof b === "object" ? b : {});
-  return "error" in r ? json({ error: r.error }, r.status) : json({ ...r, timezone: studioTz() });
+  return "error" in r ? json({ error: r.error }, r.status) : json({ ...r, ...getGoogleSettings(), timezone: studioTz() });
 }

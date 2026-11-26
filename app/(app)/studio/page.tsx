@@ -5,6 +5,7 @@ import { currentUser } from "@/lib/auth";
 import { studioRole } from "@/lib/studio/access";
 import { db } from "@/lib/db";
 import { listBookingsWithPayments } from "@/lib/studio/checkout";
+import { isConnected } from "@/lib/studio/google";
 import { listEngineers, listRooms } from "@/lib/studio/setup";
 import { addDays, studioTz, todayLocal } from "@/lib/studio/time";
 
@@ -22,7 +23,7 @@ export default async function StudioPage({ searchParams }: { searchParams: Promi
     <>
       <TopBar brand="Lasting Media" />
       <div className="content"><div className="page">
-        <StudioView rooms={listRooms()} engineers={listEngineers()} clients={clients} showClosed={closed} timezone={studioTz()}
+        <StudioView rooms={listRooms()} engineers={listEngineers()} clients={clients} showClosed={closed} timezone={studioTz()} googleConnected={isConnected()}
           bookings={listBookingsWithPayments({ from: addDays(today, -1), to: addDays(today, 90), includeClosed: closed })} />
       </div></div>
     </>

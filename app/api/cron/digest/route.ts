@@ -3,7 +3,9 @@ import { json } from "@/lib/guard";
 import { processDigests } from "@/lib/notify";
 import { checkStalledOnboarding } from "@/lib/onboarding";
 import { runBalanceSweep, runPendingRetries, runReminders } from "@/lib/studio/charges";
+import { runConflictCheck } from "@/lib/studio/conflicts";
 import { runDailySummary } from "@/lib/studio/closeout";
+import { runCalendarSync } from "@/lib/studio/sync";
 
 // For hosts that don't keep a long-lived process: call this on a schedule with
 // `Authorization: Bearer $CRON_SECRET`. Disabled (404) unless CRON_SECRET is set.
@@ -16,5 +18,6 @@ export async function POST(req: Request) {
   // clients stuck on onboarding are noticed here too, for hosts that run this instead of the in-process worker
   const stalled = checkStalledOnboarding();
   const payments = { balance: await runBalanceSweep(), retries: await runPendingRetries(), reminders: runReminders(), summary: runDailySummary() };
-  return json({ ...(await processDigests()), stalled, payments });
+  const calendar = { ...(await runCalendarSync()), conflicts: await runConflictCheck() };
+  return json({ ...(await processDigests()), stalled, payments, calendar });
 }

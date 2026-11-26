@@ -1,6 +1,7 @@
 import { json } from "@/lib/guard";
 import { handleChargeRefunded, handlePaymentIntentFailed, handlePaymentIntentSucceeded } from "@/lib/studio/charges";
 import * as mail from "@/lib/studio/mail";
+import { kickCalendarSync } from "@/lib/studio/sync";
 import * as stripe from "@/lib/studio/stripe";
 
 export const dynamic = "force-dynamic";
@@ -30,5 +31,6 @@ export async function POST(req: Request) {
     mail.alert(`webhook_exception_${event.id ?? ""}`, "Stripe webhook handler crashed", `Event ${event.id ?? "?"} (${event.type})\n${(e as Error).message}`);
     return json({ error: "handler_error" }, 500);
   }
+  kickCalendarSync(); // a booking this payment just confirmed goes on the calendar
   return json({ received: true });
 }

@@ -11,15 +11,16 @@ import { baseUrl } from "@/lib/notify";
 
 export const dynamic = "force-dynamic";
 
-export default async function StudioSetupPage() {
+export default async function StudioSetupPage({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
   const user = await currentUser();
   if (!user) redirect(`/login?next=${encodeURIComponent("/studio/setup")}`);
   if (!user.admin) redirect("/");
+  const g = (await searchParams).google;
   return (
     <>
       <TopBar><Link href="/studio">Studio</Link><span className="sep">/</span><span className="cur">Setup</span></TopBar>
       <div className="content"><div className="page">
-        <StudioSetupView rooms={listRooms()} engineers={listEngineers()} blackouts={listBlackouts()} settings={getStudioSettings()} addons={listAddons(false)} timezone={studioTz()}
+        <StudioSetupView rooms={listRooms()} engineers={listEngineers()} blackouts={listBlackouts()} settings={getStudioSettings()} addons={listAddons(false)} googleNotice={typeof g === "string" ? g : ""} timezone={studioTz()}
           stripe={{ configured: stripe.isConfigured(), publishable: stripe.isPublishableConfigured(), testMode: stripe.isTestMode(), webhookSecret: stripe.hasWebhookSecret(), webhookUrl: `${baseUrl() ?? "https://your-site"}/api/stripe/webhook` }} />
       </div></div>
     </>

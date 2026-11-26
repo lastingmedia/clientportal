@@ -372,6 +372,21 @@ function open() {
     ["consent_at", "INTEGER"], ["consent_ip", "TEXT NOT NULL DEFAULT ''"], ["consent_version", "TEXT NOT NULL DEFAULT ''"],
   ] as const) if (!has("studio_bookings", col)) db.exec(`ALTER TABLE studio_bookings ADD COLUMN ${col} ${ddl}`);
   db.exec("CREATE INDEX IF NOT EXISTS studio_bookings_balance ON studio_bookings(balance_charge_status, balance_due_at)");
+  // google calendar (phase 3): where a booking's event lives, whether it still needs syncing, and the engineer-calendar conflict flag
+  for (const [col, ddl] of [["google_event_id", "TEXT"], ["google_calendar_id", "TEXT"], ["google_dirty", "INTEGER NOT NULL DEFAULT 0"], ["google_claim_at", "INTEGER"], ["engineer_conflict_at", "INTEGER"]] as const)
+    if (!has("studio_bookings", col)) db.exec(`ALTER TABLE studio_bookings ADD COLUMN ${col} ${ddl}`);
+  db.exec(`CREATE TABLE IF NOT EXISTS studio_busy_cache (
+    calendar_id TEXT PRIMARY KEY,
+    busy TEXT,                      -- JSON of the last good answer from Google, or null if there has never been one
+    good_at INTEGER,                -- when that answer was fetched
+    error TEXT,                     -- why the latest lookup failed, if it did
+    fetched_at INTEGER NOT NULL     -- last attempt; 0 = stale, fetch again
+  );
+  CREATE TABLE IF NOT EXISTS studio_oauth_state (
+    state TEXT PRIMARY KEY,
+    user_email TEXT NOT NULL,
+    created_at INTEGER NOT NULL
+  );`);
   // close-out (phase 2b): the add-on catalog, and previews held server-side so "Charge card" can only charge exactly what was previewed
   db.exec(`CREATE TABLE IF NOT EXISTS studio_addons (
     id INTEGER PRIMARY KEY AUTOINCREMENT,

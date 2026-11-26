@@ -5,6 +5,7 @@ import { log } from "../log";
 import { REASON_TEXT, checkSlot, getRoom, type Room } from "./availability";
 import { cancelBooking, getBookingView, listBookings, loadBooking, loadBookingByToken, writeEvent, type BookingView } from "./bookings";
 import { chargesFor, createCharge, paymentSummary, refund, voidCharge } from "./charges";
+import { refreshBusy } from "./google";
 import * as mail from "./mail";
 import { consentText, consentTextFull } from "./policy";
 import { rateForDuration } from "./pricing";
@@ -51,6 +52,7 @@ export async function createPublicCheckout(b: CheckoutInput, ip: string): Promis
   const split = checkoutSplit(room, end, amount);
   const holdMinutes = Math.max(5, getStudioSettings().holdMinutes);
 
+  await refreshBusy(); // the slot check inside the transaction reads the cached free/busy
   const held = db.transaction((): { bookingId: number; chargeId: number; token: string } | Fail => {
     const check = checkSlot(room.id, start, end, { audience: "public" });
     if (!check.ok) return { error: "That time is no longer available. Please pick another.", status: 409, reason: check.reason };

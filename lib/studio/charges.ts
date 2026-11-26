@@ -3,6 +3,7 @@ import { log } from "../log";
 import { confirmPaidBooking, loadBooking, writeEvent, type BookingFull } from "./bookings";
 import { getRoom } from "./availability";
 import { ensureCustomer } from "./customers";
+import { refreshBusy } from "./google";
 import * as mail from "./mail";
 import { dollars } from "./pricing";
 import { getStudioSettings } from "./setup";
@@ -160,6 +161,7 @@ async function markSucceeded(c: Charge, pi: PI): Promise<boolean> {
 // The checkout payment landed: confirm the booking, give the customer their account, send the emails. If the hold ran out and the time
 // was taken meanwhile, refund the payment instead of double-booking the studio.
 async function afterCheckoutPaid(bookingId: number) {
+  await refreshBusy(); // if the hold ran out, confirming re-checks the slot against the calendars
   const outcome = confirmPaidBooking(bookingId);
   if (outcome === "confirmed") {
     const b = loadBooking(bookingId)!;
@@ -173,7 +175,7 @@ async function afterCheckoutPaid(bookingId: number) {
   } else if (outcome === "conflict") {
     let refunded = 0;
     for (const c of chargesFor(bookingId)) if (c.status === "succeeded") { const r = await refund(c.id); if (r.ok) refunded += r.amount; }
-    db.prepare("UPDATE studio_bookings SET status = 'cancelled', hold_expires_at = NULL, updated_at = ? WHERE id = ?").run(Date.now(), bookingId);
+    db.prepare("UPDATE studio_bookings SET status = 'cancelled', hold_expires_at = NULL, google_dirty = 1, updated_at = ? WHERE id = ?").run(Date.now(), bookingId);
     writeEvent("paid_after_hold_conflict", bookingId, { refundedCents: refunded }, null);
     mail.alert(`late_payment_conflict_${bookingId}`, "Payment arrived after the slot was taken", `Booking #${bookingId}: the checkout hold expired before payment completed and the slot was taken meanwhile. Refunded ${dollars(refunded)} automatically; the customer was emailed.`);
     mail.conflictRefunded(bookingId, refunded);

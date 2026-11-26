@@ -18,7 +18,7 @@ const CHARGE_PILL: Record<string, string> = { succeeded: "s-approved", processin
 const rates = (r: Room) => ({ hourly_rate_cents: r.hourlyRateCents, half_day_rate_cents: r.halfDayRateCents, full_day_rate_cents: r.fullDayRateCents });
 
 // The studio calendar for the team: upcoming bookings, a form to add one, and the actions on each (move, change engineer, cancel).
-export default function StudioView({ rooms, engineers, bookings, clients, showClosed, timezone }: { rooms: Room[]; engineers: Engineer[]; bookings: BookingView[]; clients: { id: string; name: string }[]; showClosed: boolean; timezone: string }) {
+export default function StudioView({ rooms, engineers, bookings, clients, showClosed, timezone, googleConnected }: { rooms: Room[]; engineers: Engineer[]; bookings: BookingView[]; clients: { id: string; name: string }[]; showClosed: boolean; timezone: string; googleConnected: boolean }) {
   const router = useRouter();
   const activeRooms = rooms.filter((r) => r.active);
   const [roomFilter, setRoomFilter] = useState(0);
@@ -105,6 +105,8 @@ export default function StudioView({ rooms, engineers, bookings, clients, showCl
                     <span style={{ flex: 1 }} />
                     <span className="badge">{b.engineerName ? `Engineer: ${b.engineerName}` : "No engineer"}</span>
                     <span className="badge">{b.type === "walkin" ? `${dollars(b.amountDueCents)}, paid outside` : `${dollars(b.amountDueCents)}, paid ${dollars(b.paidCents ?? 0)}${b.refundedCents ? `, refunded ${dollars(b.refundedCents)}` : ""}`}</span>
+                    {b.engineerConflict && <span className="status-pill s-in_review" title="The engineer's own Google calendar has something that clashes with this session">Engineer calendar conflict</span>}
+                    {googleConnected && b.status === "confirmed" && (b.onCalendar ? <span className="badge" title="This booking has an event on the studio's Google calendar">On Google Calendar</span> : <button disabled={busy} onClick={async () => { const r = await call(`/api/studio/bookings/${b.id}`, "PATCH", { action: "push_calendar" }); if (r.ok) setMsg("Put on the calendar."); }}>Put on calendar</button>)}
                     {b.paymentFlag && <span className="status-pill s-in_review">{b.paymentFlag === "balance_unpaid" ? "Balance unpaid" : "Charge unpaid"}</span>}
                     {b.type === "public" && <button disabled={busy} onClick={() => openPayments(b.id)}>Payments</button>}
                     {b.status === "confirmed" && (
