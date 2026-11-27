@@ -155,7 +155,7 @@ button[aria-pressed="true"] { background: var(--accent-soft); border-color: var(
 .cgrid { display: grid; gap: 28px 40px; grid-template-columns: repeat(3, minmax(0, 1fr)); align-items: start; margin-top: 8px; }
 .ccard { position: relative; }
 .ccard-link { display: flex; gap: 20px; align-items: flex-start; color: inherit; text-decoration: none; }
-.ccard-logo { flex: none; width: 124px; height: 124px; border-radius: 6px; background: #fff; overflow: hidden; display: block; transition: transform 0.12s; }
+.ccard-logo { flex: none; box-sizing: border-box; width: 124px; height: 124px; padding: 20px; border-radius: 12px; background: #fff; overflow: hidden; display: block; transition: transform 0.12s; }
 .ccard-logo img { width: 100%; height: 100%; object-fit: contain; display: block; }
 .ccard-link:hover .ccard-logo { transform: scale(1.02); }
 .ccard-text { display: grid; gap: 4px; min-width: 0; padding-top: 6px; }
@@ -166,7 +166,7 @@ button[aria-pressed="true"] { background: var(--accent-soft); border-color: var(
 .cgrid .new-card { width: 124px; height: 124px; min-height: 0; padding: 0; gap: 6px; font-size: 13px; border-radius: 6px; }
 .cgrid .new-card .plus { width: 40px; height: 40px; }
 @media (max-width: 1100px) { .cgrid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
-@media (max-width: 640px) { .cgrid { grid-template-columns: minmax(0, 1fr); gap: 22px; } .ccard-logo { width: 96px; height: 96px; } .ccard-text strong { font-size: 22px; } .ccard-menu { opacity: 1; } }
+@media (max-width: 640px) { .cgrid { grid-template-columns: minmax(0, 1fr); gap: 22px; } .ccard-logo { width: 96px; height: 96px; padding: 15px; } .ccard-text strong { font-size: 22px; } .ccard-menu { opacity: 1; } }
 .new-card { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 10px; min-height: 280px; border: 1.5px dashed var(--line-2); border-radius: 14px; background: transparent; color: var(--dim); width: 100%; }
 .new-card:hover:not(:disabled) { background: var(--panel); color: var(--text); border-color: var(--accent); }
 .new-card .plus { width: 46px; height: 46px; border-radius: 50%; background: var(--panel-3); display: flex; align-items: center; justify-content: center; }
