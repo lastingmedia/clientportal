@@ -52,7 +52,7 @@ export default function BookingDetailPanel({ id, startCancel, onClose, onChanged
   return (
     <div className="vrow" style={{ display: "block", marginTop: 10, padding: 16 }} aria-label="Booking details">
       <div style={{ display: "flex", alignItems: "center", gap: 10, flexWrap: "wrap", marginBottom: 10 }}>
-        <strong>Booking details</strong>
+        <strong>Booking details <span className="badge">#{id}</span></strong>
         {note && <span className="badge" role="status">{note}</span>}
         {err && <span className="err" role="alert">{err}</span>}
         <span style={{ flex: 1 }} />

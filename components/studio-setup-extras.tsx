@@ -56,7 +56,7 @@ export function EmailLinksCard({ d }: { d: EmailDetails }) {
         </div>
         <div style={{ display: "flex", gap: 14, flexWrap: "wrap", marginTop: 12 }}>
           {field("redirectUrl", "After booking, send customers to", "A full https:// link. Empty keeps them on the confirmation page.", "https://yourdomain.com/thank-you")}
-          {field("consentVersion", "Card authorization wording version", "Saved with each booking's card authorization. Change it whenever the authorization wording or your rates change.", "2026-12-01")}
+          {field("consentVersion", "Card authorization wording version", "Saved with each booking's card authorization. Change it whenever the authorization wording or your rates change. Blank uses 2026-10-20.", "2026-10-20")}
         </div>
         <div style={{ marginTop: 12, display: "flex", gap: 10, alignItems: "center" }}><button className="primary" disabled={busy}>Save</button><Msg err={err} note={note} /></div>
       </form>
