@@ -186,7 +186,7 @@ export default function BookingFlow() {
             <div style={card}>
               <strong style={{ display: "block", marginBottom: 4 }}>1. Choose a look</strong>
               <span className="badge" style={{ display: "block", margin: "0 0 10px" }}>Which setup would you like for your session?</span>
-              <div role="radiogroup" aria-label="Studio look" style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(190px, 1fr))", gap: 12 }}>
+              <div role="radiogroup" aria-label="Studio look" style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(140px, 1fr))", gap: 12 }}>
                 {cfg.looks.map((l) => (
                   <button key={l.slot} type="button" role="radio" aria-checked={look === l.label} onClick={() => setLook(l.label)} style={{ padding: 0, overflow: "hidden", textAlign: "left", outline: look === l.label ? "3px solid #fff" : undefined, outlineOffset: 2 }}>
                     {/* eslint-disable-next-line @next/next/no-img-element */}
@@ -280,6 +280,12 @@ export default function BookingFlow() {
         <div style={card} role="status">
           <h2 style={{ marginTop: 0 }}>{f.clientName.trim() ? `You're booked, ${f.clientName.trim().split(/\s+/)[0]}!` : "You're booked!"}</h2>
           <p className="badge" style={{ marginTop: 0 }}>A confirmation is on its way to {f.clientEmail}.</p>
+          <div style={{ display: "flex", gap: 10, flexWrap: "wrap", margin: "0 0 18px" }}>
+            {booked.googleCalendarUrl && <a className="btn-like primary" href={booked.googleCalendarUrl} target="_blank" rel="noreferrer">Add to Google Calendar</a>}
+            <a className="btn-like" href={`/api/booking/${pay?.token}/ics`}>Apple / Outlook (.ics)</a>
+            <a className="btn-like" href={`/booking/${pay?.token}`}>Reschedule or cancel</a>
+            <a className="btn-like" href="/">Go to your dashboard</a>
+          </div>
           <dl style={{ display: "grid", gridTemplateColumns: "max-content 1fr", gap: "6px 16px", margin: "0 0 14px", fontSize: 14 }}>
             <dt className="badge" style={{ margin: 0 }}>When</dt><dd style={{ margin: 0 }}>{longDate(booked.startAt.slice(0, 10))}, {clock(booked.startAt)} to {clock(booked.endAt)}</dd>
             <dt className="badge" style={{ margin: 0 }}>Studio</dt><dd style={{ margin: 0 }}>{booked.roomName} ({hours} {hours === 1 ? "hour" : "hours"}){look ? `, ${look}` : ""}</dd>
@@ -288,11 +294,6 @@ export default function BookingFlow() {
             {typeof booked.paidCents === "number" && <><dt className="badge" style={{ margin: 0 }}>Paid today</dt><dd style={{ margin: 0 }}>{dollars(booked.paidCents)}{booked.balanceCents ? ` (deposit toward ${dollars(booked.totalCents ?? 0)})` : ""}</dd></>}
             {booked.balanceCents ? <><dt className="badge" style={{ margin: 0 }}>Remaining balance</dt><dd style={{ margin: 0 }}>{dollars(booked.balanceCents)}, charged to the same card when your session ends</dd></> : null}
           </dl>
-          <div style={{ display: "flex", gap: 10, flexWrap: "wrap" }}>
-            {booked.googleCalendarUrl && <a className="btn-like primary" href={booked.googleCalendarUrl} target="_blank" rel="noreferrer">Add to Google Calendar</a>}
-            <a className="btn-like" href={`/api/booking/${pay?.token}/ics`}>Apple / Outlook (.ics)</a>
-            <a className="btn-like" href={`/booking/${pay?.token}`}>Reschedule or cancel</a>
-          </div>
           <h3 style={{ margin: "18px 0 6px" }}>Good to know</h3>
           <ul style={{ margin: 0, paddingLeft: 18, fontSize: 13.5, display: "grid", gap: 4 }}>
             <li>We&apos;ll email you reminders before your session.</li>

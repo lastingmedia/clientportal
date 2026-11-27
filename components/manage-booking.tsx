@@ -117,6 +117,7 @@ export default function ManageBooking({ token, view }: { token: string; view: Ma
           {view.reason && <p className="badge">{view.reason}</p>}
         </>
       )}
+      <p style={{ margin: "26px 0 0" }}><a className="btn-like" href="/">Go to your dashboard</a></p>
     </div>
   );
 }

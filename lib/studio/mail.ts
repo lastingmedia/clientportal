@@ -7,6 +7,7 @@ import { dollars } from "./pricing";
 import { getRoom } from "./availability";
 import { getSetting, setSetting } from "../settings";
 import { overtimeSentence } from "./policy";
+import { minutesBetween } from "./time";
 import { emailsSetting } from "./setup";
 import { icsFor } from "./manage";
 
@@ -48,15 +49,31 @@ export function alert(key: string, subject: string, body: string) {
 
 const lookLine = (id: number) => { const l = (db.prepare("SELECT studio_look FROM studio_bookings WHERE id = ?").get(id) as { studio_look: string } | undefined)?.studio_look; return l ? `\nStudio look: ${l}` : ""; };
 // `resend`: the team asked for the customer's confirmation again, so only the customer is emailed.
+// Shared pieces of the customer emails: the studio's name for the sign-off, the address with a map link, and how long a session is.
+const studioName = () => (getSetting("studio_from_name") ?? "").trim() || "Lasting Media Studio";
+const signoff = () => ["", "Thanks,", studioName(), "Questions? Just reply to this email."];
+const hoursText = (start: string, end: string) => { const h = minutesBetween(start, end) / 60; return `${h} ${h === 1 ? "hour" : "hours"}`; };
+const whereLines = (): string[] => { const a = (getSetting("studio_address") ?? "").trim(); return a ? [`Where: ${a}`, `Map: https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(a)}`] : []; };
+const shortWhen = (start: string) => { const d = new Date(Date.UTC(+start.slice(0, 4), +start.slice(5, 7) - 1, +start.slice(8, 10))); return `${DAYS[d.getUTCDay()]} ${MONTHS[d.getUTCMonth()]} ${d.getUTCDate()}, ${clock(start).replace(":00", "")}`; };
+
+// `resend`: the team asked for the customer's confirmation again, so only the customer is emailed.
 export function bookingConfirmed(id: number, newAccountLink?: string | null, resend = false) {
   const b = booking(id); if (!b) return;
   const base = baseUrl() ?? "";
-  const lines = [`Hi ${b.client_name.split(" ")[0]},`, "", `You're booked: ${roomName(b)}, ${when(b.start_at, b.end_at)}.`, "",
-    b.deposit_cents >= b.amount_due_cents ? `Paid in full: ${dollars(b.amount_due_cents)}.` : `Paid now: ${dollars(b.deposit_cents)} deposit. The remaining ${dollars(b.amount_due_cents - b.deposit_cents)} is charged to your card when your session ends.`, ""];
-  if (newAccountLink) lines.push("We set up an account for you so you can see your bookings. Choose a password here (the link works once and expires in 7 days):", newAccountLink, "");
-  else lines.push(`See your bookings: ${base}/bookings`, "");
-  lines.push(`Change or cancel this booking (free until ${cutoffHours()} hours before): ${base}/booking/${b.manage_token}`, `Add to your calendar: ${base}/api/booking/${b.manage_token}/ics`, "");
-  void safe("confirmation", toCustomer(b.client_email, `You're booked: ${roomName(b)}, ${when(b.start_at, b.end_at)}`, lines.join("\n"), { cta: { label: newAccountLink ? "Set your password" : "View your bookings", url: newAccountLink ?? `${base}/bookings` }, attachments: calendarFile(b.manage_token) }));
+  const x = db.prepare("SELECT studio_look, show_title FROM studio_bookings WHERE id = ?").get(id) as { studio_look: string; show_title: string } | undefined;
+  const money = b.deposit_cents >= b.amount_due_cents ? `${dollars(b.amount_due_cents)}, paid in full` : `${dollars(b.amount_due_cents)}. ${dollars(b.deposit_cents)} deposit paid now; the remaining ${dollars(b.amount_due_cents - b.deposit_cents)} is charged to your card when your session ends`;
+  const lines = [`Hi ${b.client_name.split(" ")[0]},`, "", "You're booked! Here are your details:", "",
+    `Studio: ${roomName(b)}${x?.studio_look ? ` (${x.studio_look})` : ""}`,
+    `When: ${when(b.start_at, b.end_at)} (${hoursText(b.start_at, b.end_at)})`,
+    ...whereLines(),
+    ...(x?.show_title ? [`Project: ${x.show_title}`] : []),
+    `Total: ${money}`, "",
+    `Add to your calendar: ${base}/api/booking/${b.manage_token}/ics`,
+    `Change or cancel this booking (free until ${cutoffHours()} hours before): ${base}/booking/${b.manage_token}`, ""];
+  if (newAccountLink) lines.push("We set up an account for you so you can see your bookings. Choose a password here (the link works once and expires in 7 days):", newAccountLink);
+  else lines.push(`See all your bookings: ${base}/bookings`);
+  lines.push(...signoff());
+  void safe("confirmation", toCustomer(b.client_email, `Your session is booked: ${roomName(b)}, ${shortWhen(b.start_at)}`, lines.join("\n"), { cta: { label: newAccountLink ? "Set your password" : "View your bookings", url: newAccountLink ?? `${base}/bookings` }, attachments: calendarFile(b.manage_token) }));
   if (!resend) void safe("confirmation (team)", team(`New booking: ${b.client_name}, ${roomName(b)}, ${when(b.start_at, b.end_at)}`, `${b.client_name} (${b.client_email}) booked ${roomName(b)}, ${when(b.start_at, b.end_at)}.\nTotal ${dollars(b.amount_due_cents)}, paid now ${dollars(b.deposit_cents)}.${lookLine(id)}\n\n${base}/studio`));
 }
 
@@ -65,9 +82,11 @@ const calendarFile = (token: string) => { const f = icsFor(token); return f ? [{
 
 export function cancelled(id: number, refundedCents: number, refundEligible: boolean) {
   const b = booking(id); if (!b) return;
+  const base = baseUrl() ?? "";
   const t = [`Hi ${b.client_name.split(" ")[0]},`, "", `Your booking for ${roomName(b)}, ${when(b.start_at, b.end_at)} has been cancelled.`, "",
-    refundedCents > 0 ? `We've refunded ${dollars(refundedCents)} to your card. It can take 5 to 10 business days to appear.` : refundEligible ? "" : "Under our cancellation policy this booking isn't eligible for a refund."].filter((x, i, a) => x !== "" || a[i - 1] !== "");
-  void safe("cancellation", toCustomer(b.client_email, `Booking cancelled: ${roomName(b)}, ${when(b.start_at, b.end_at)}`, t.join("\n")));
+    refundedCents > 0 ? `We've refunded ${dollars(refundedCents)} to your card. It can take 5 to 10 business days to appear.` : refundEligible ? "" : `Under our cancellation policy this booking isn't eligible for a refund (cancel at least ${cutoffHours()} hours ahead for one).`,
+    "", `Want another time? Book here: ${base}/book`, ...signoff()].filter((l, i, a) => l !== "" || a[i - 1] !== "");
+  void safe("cancellation", toCustomer(b.client_email, `Booking cancelled: ${roomName(b)}, ${shortWhen(b.start_at)}`, t.join("\n"), { cta: { label: "Book another time", url: `${base}/book` } }));
 }
 
 export function conflictRefunded(id: number, refundedCents: number) {
@@ -154,6 +173,6 @@ export function reminder(id: number, kind: "5day" | "day_before" | "morning") {
 export function resendPaymentLink(chargeId: number): boolean {
   const c = charge(chargeId); const b = c && booking(c.booking_id);
   if (!c || !b || !c.payment_link_url) return false;
-  void safe("payment link resent", toCustomer(b.client_email, `Payment link: ${dollars(c.amount_cents)} for your ${roomName(b)} session`, `Hi ${b.client_name.split(" ")[0]},\n\nHere is the secure link to pay the ${label(c.charge_type)} of ${dollars(c.amount_cents)} for your ${roomName(b)} session on ${when(b.start_at, b.end_at)}:\n\n${c.payment_link_url}\n\nIf you have any questions, just reply to this email.`, { cta: { label: "Pay securely", url: c.payment_link_url } }));
-  return true;
+  void safe("payment link resent", toCustomer(b.client_email, `Payment link: ${dollars(c.amount_cents)} for your ${roomName(b)} session`, [`Hi ${b.client_name.split(" ")[0]},`, "", `We weren't able to collect the ${label(c.charge_type)} of ${dollars(c.amount_cents)} for your ${roomName(b)} session on ${when(b.start_at, b.end_at)} from the card on file, so here is a secure link to pay it:`, "", c.payment_link_url, "", "It only takes a minute, and you can pay with any card.", ...signoff()].join("\n"), { cta: { label: "Pay securely", url: c.payment_link_url } }));
+  return true
 }
