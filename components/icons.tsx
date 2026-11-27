@@ -17,6 +17,7 @@ const paths: Record<string, React.ReactNode> = {
   "chevron-updown": <path d="m8 9 4-4 4 4M8 15l4 4 4-4" />,
   grid: <><rect x="4" y="4" width="6.5" height="6.5" rx="1" /><rect x="13.5" y="4" width="6.5" height="6.5" rx="1" /><rect x="4" y="13.5" width="6.5" height="6.5" rx="1" /><rect x="13.5" y="13.5" width="6.5" height="6.5" rx="1" /></>,
   list: <path d="M8.5 6.5H20M8.5 12H20M8.5 17.5H20M4.5 6.5h.01M4.5 12h.01M4.5 17.5h.01" />,
+  mic: <><rect x="9" y="3.5" width="6" height="11" rx="3" /><path d="M5.5 11.5a6.5 6.5 0 0 0 13 0M12 18v3M9 21h6" /></>,
   filter: <><circle cx="12" cy="12" r="8.5" /><path d="M8 10h8M9.5 13h5M11 16h2" /></>,
   sort: <path d="M4 7h16M4 12h11M4 17h6" />,
   plus: <path d="M12 5v14M5 12h14" />,
