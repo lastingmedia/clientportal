@@ -25,6 +25,42 @@ function loadStripe(url: string): Promise<(key: string) => StripeLike> {
   });
 }
 
+const MONTHS = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
+const pad2 = (n: number) => String(n).padStart(2, "0");
+const daysIn = (ym: string) => new Date(Number(ym.slice(0, 4)), Number(ym.slice(5, 7)), 0).getDate();
+const shiftMonth = (ym: string, by: number) => { const d = new Date(Number(ym.slice(0, 4)), Number(ym.slice(5, 7)) - 1 + by, 1); return `${d.getFullYear()}-${pad2(d.getMonth() + 1)}`; };
+
+// A month grid. Days with no openings are greyed out and can't be chosen; `open` is null while the month is loading.
+function DayCalendar({ month, onMonth, open, selected, onPick, today, lastMonth }: { month: string; onMonth: (m: string) => void; open: Set<string> | null; selected: string; onPick: (d: string) => void; today: string; lastMonth: string }) {
+  const first = new Date(Number(month.slice(0, 4)), Number(month.slice(5, 7)) - 1, 1).getDay(); // 0 = Sunday
+  const cells: (string | null)[] = [...Array(first).fill(null), ...Array.from({ length: daysIn(month) }, (_, i) => `${month}-${pad2(i + 1)}`)];
+  const canPrev = month > today.slice(0, 7), canNext = month < lastMonth;
+  const nav = (disabled: boolean) => ({ width: 36, height: 36, padding: 0, opacity: disabled ? 0.35 : 1 }) as const;
+  return (
+    <div style={{ maxWidth: 360 }}>
+      <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginBottom: 8 }}>
+        <button type="button" aria-label="Previous month" disabled={!canPrev} onClick={() => onMonth(shiftMonth(month, -1))} style={nav(!canPrev)}>‹</button>
+        <strong aria-live="polite">{MONTHS[Number(month.slice(5, 7)) - 1]} {month.slice(0, 4)}</strong>
+        <button type="button" aria-label="Next month" disabled={!canNext} onClick={() => onMonth(shiftMonth(month, 1))} style={nav(!canNext)}>›</button>
+      </div>
+      <div role="grid" aria-label="Days" style={{ display: "grid", gridTemplateColumns: "repeat(7, 1fr)", gap: 4, textAlign: "center" }}>
+        {["Su", "Mo", "Tu", "We", "Th", "Fr", "Sa"].map((d) => <span key={d} className="badge" style={{ fontSize: 12 }}>{d}</span>)}
+        {cells.map((d, i) => {
+          if (!d) return <span key={`b${i}`} />;
+          const can = !!open?.has(d), on = d === selected;
+          return (
+            <button key={d} type="button" role="gridcell" disabled={!can} aria-pressed={on} aria-label={`${longDate(d)}${can ? "" : ", no times available"}`} onClick={() => onPick(d)}
+              className={on ? "primary" : ""} style={{ height: 40, padding: 0, opacity: can ? 1 : 0.3, outline: d === today && !on ? "1px solid var(--line-2)" : undefined }}>
+              {Number(d.slice(8, 10))}
+            </button>
+          );
+        })}
+      </div>
+      <p className="badge" style={{ margin: "8px 0 0" }}>{open === null ? "Loading available days…" : open.size === 0 ? "No openings this month." : "Greyed-out days have no openings."}</p>
+    </div>
+  );
+}
+
 // Pick a studio, length and time; give your details; pay by card; get booked. The server decides the price and holds the slot; this page only
 // previews the same calculation and never sends an amount. The booking is confirmed by Stripe's webhook, which this page waits for.
 export default function BookingFlow() {
@@ -32,7 +68,9 @@ export default function BookingFlow() {
   const [step, setStep] = useState<"pick" | "details" | "pay" | "confirming" | "done">("pick");
   const [roomId, setRoomId] = useState(0);
   const [hours, setHours] = useState(2);
-  const [date, setDate] = useState(today());
+  const [date, setDate] = useState(""); // the day comes first; nothing is chosen until the customer picks one
+  const [month, setMonth] = useState(today().slice(0, 7));
+  const [openDays, setOpenDays] = useState<Set<string> | null>(null);
   const [slots, setSlots] = useState<string[] | null>(null);
   const [next, setNext] = useState("");
   const [start, setStart] = useState("");
@@ -50,8 +88,23 @@ export default function BookingFlow() {
   useEffect(() => { fetch("/api/book/config").then((r) => r.json()).then((c: Config) => { setCfg(c); if (c.rooms[0]) setRoomId(c.rooms[0].id); }).catch(() => setErr("We couldn't load the booking page. Please refresh.")); }, []);
   const room = cfg?.rooms.find((r) => r.id === roomId);
 
+  // which days of the shown month have any opening (judged on the shortest session, so a day is pickable if anything fits)
+  const monthSeq = useRef(0);
+  useEffect(() => {
+    if (!room || !cfg) return;
+    const mine = ++monthSeq.current; setOpenDays(null);
+    const t = today(), first = `${month}-01`, from = first < t ? t : first, to = `${month}-${String(new Date(Number(month.slice(0, 4)), Number(month.slice(5, 7)), 0).getDate()).padStart(2, "0")}`;
+    if (to < from) { setOpenDays(new Set()); return; }
+    fetch(`/api/book/slots?room=${room.id}&from=${from}&to=${to}&duration=${cfg.minHours}`).then((r) => r.json()).then((d) => {
+      if (mine === monthSeq.current) setOpenDays(new Set(((d.slots ?? []) as { start: string }[]).map((s) => s.start.slice(0, 10))));
+    }).catch(() => { if (mine === monthSeq.current) setOpenDays(new Set()); });
+  }, [room, cfg, month]);
+  // the booking window is about two months; don't offer months beyond it
+  const lastMonth = (() => { const d = new Date(); d.setDate(d.getDate() + 62); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}`; })();
+
   useEffect(() => {
     if (!room) return;
+    if (!date) { setSlots(null); setNext(""); setStart(""); return; }
     const mine = ++seq.current; setSlots(null); setNext(""); setStart("");
     fetch(`/api/book/slots?room=${room.id}&from=${date}&to=${date}&duration=${hours}`).then((r) => r.json()).then((d) => {
       if (mine !== seq.current) return;
@@ -119,10 +172,19 @@ export default function BookingFlow() {
 
       {step === "pick" && (
         <>
+          {(cfg.rooms.length > 1 || room?.description) && (
+            <div style={card}>
+              {cfg.rooms.length > 1 && <label className="field"><span>Studio</span><select value={roomId} onChange={(e) => { setRoomId(Number(e.target.value)); setDate(""); }}>{cfg.rooms.map((r) => <option key={r.id} value={r.id}>{r.name}</option>)}</select></label>}
+              {room?.description && <p className="badge" style={{ whiteSpace: "pre-wrap", margin: cfg.rooms.length > 1 ? "10px 0 0" : 0 }}>{room.description}</p>}
+            </div>
+          )}
           <div style={card}>
-            {cfg.rooms.length > 1 && <label className="field"><span>Studio</span><select value={roomId} onChange={(e) => setRoomId(Number(e.target.value))}>{cfg.rooms.map((r) => <option key={r.id} value={r.id}>{r.name}</option>)}</select></label>}
-            {room?.description && <p className="badge" style={{ whiteSpace: "pre-wrap" }}>{room.description}</p>}
-            <span className="badge" style={{ display: "block", margin: "12px 0 6px" }}>How many hours? 4 to 7 hours books at the half-day rate, 8 at the full-day rate.</span>
+            <strong style={{ display: "block", marginBottom: 10 }}>1. Choose a day</strong>
+            <DayCalendar month={month} onMonth={setMonth} open={openDays} selected={date} onPick={setDate} today={today()} lastMonth={lastMonth} />
+          </div>
+          <div style={card}>
+            <strong style={{ display: "block", marginBottom: 4 }}>2. How many hours?</strong>
+            <span className="badge" style={{ display: "block", margin: "0 0 8px" }}>4 to 7 hours books at the half-day rate, 8 at the full-day rate.</span>
             <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
               {Array.from({ length: cfg.maxHours - cfg.minHours + 1 }, (_, i) => cfg.minHours + i).map((h) => (
                 <button key={h} type="button" className={h === hours ? "primary" : ""} disabled={!room || amountFor(rates(room), h * 60) <= 0} onClick={() => setHours(h)} style={{ minWidth: 92 }}>
@@ -132,15 +194,14 @@ export default function BookingFlow() {
             </div>
           </div>
           <div style={card}>
-            <label className="field"><span>Day</span><input type="date" min={today()} value={date} onChange={(e) => setDate(e.target.value)} /></label>
-            <div style={{ marginTop: 12 }}>
-              {slots === null && <span className="badge">Loading available times…</span>}
-              {slots && slots.length === 0 && (
-                <span className="badge">No times available that day.{next && <> Next opening: <button type="button" className="linkbtn" onClick={() => setDate(next)}>{longDate(next)}</button></>}</span>
-              )}
-              <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
-                {slots?.map((s) => <button key={s} type="button" className={s === start ? "primary" : ""} onClick={() => setStart(s)}>{clock(s)}</button>)}
-              </div>
+            <strong style={{ display: "block", marginBottom: 10 }}>3. Choose a start time{date ? ` on ${longDate(date)}` : ""}</strong>
+            {!date && <span className="badge">Pick a day above to see the times.</span>}
+            {date && slots === null && <span className="badge">Loading available times…</span>}
+            {date && slots && slots.length === 0 && (
+              <span className="badge">No {hours}-hour times that day.{hours > cfg.minHours ? " Try a shorter session, or pick another day." : ""}{next && <> Next opening for {hours} {hours === 1 ? "hour" : "hours"}: <button type="button" className="linkbtn" onClick={() => { setDate(next); setMonth(next.slice(0, 7)); }}>{longDate(next)}</button></>}</span>
+            )}
+            <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+              {slots?.map((s) => <button key={s} type="button" className={s === start ? "primary" : ""} onClick={() => setStart(s)}>{clock(s)}</button>)}
             </div>
           </div>
           {err && <span className="err" role="alert" style={{ display: "block", marginBottom: 10 }}>{err}</span>}

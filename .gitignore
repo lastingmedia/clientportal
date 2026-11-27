@@ -6,6 +6,7 @@ public/pdfjs
 backups
 .env.production
 .env.local
+.env.*.local
 
 # added when git was introduced
 .next-test
