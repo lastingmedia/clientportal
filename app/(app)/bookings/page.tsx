@@ -4,7 +4,6 @@ import TopBar from "@/components/topbar";
 import { currentUser } from "@/lib/auth";
 import { bookingsForCustomer } from "@/lib/studio/checkout";
 import { dollars } from "@/lib/studio/pricing";
-import { hasService } from "@/lib/services";
 import { nowLocal } from "@/lib/studio/time";
 import { db } from "@/lib/db";
 
@@ -19,7 +18,6 @@ export default async function MyBookings() {
   const user = await currentUser();
   if (!user) redirect(`/login?next=${encodeURIComponent("/bookings")}`);
   if (user.owner) redirect("/studio");
-  if (!hasService(user, "booking")) redirect("/");
   const all = bookingsForCustomer(user.email), now = nowLocal();
   // the private link for each online booking (a bearer credential: only ever shown to the person it belongs to)
   const rows = (all.length ? db.prepare(`SELECT id, manage_token FROM studio_bookings WHERE booking_type = 'public' AND id IN (${all.map(() => "?").join(",")})`).all(...all.map((b) => b.id)) : []) as { id: number; manage_token: string }[];
@@ -43,7 +41,7 @@ export default async function MyBookings() {
     <>
       <TopBar brand="Lasting Media" />
       <div className="content"><div className="page">
-        <div className="client-head"><h1>My bookings</h1><span className="spacer" /><Link href="/book" className="btn-like primary">Book a session</Link></div>
+        <div className="client-head"><h1>Studio bookings</h1><span className="spacer" /><Link href="/book" className="btn-like primary">Book a session</Link></div>
         <section className="csec"><div className="csec-head"><h2 className="csec-name">Upcoming</h2></div>
           <div style={{ display: "grid", gap: 6, maxWidth: 760 }}>{upcoming.length === 0 ? <p className="badge" style={{ margin: 0 }}>Nothing booked yet.</p> : upcoming.map(row)}</div></section>
         {past.length > 0 && <section className="csec"><div className="csec-head"><h2 className="csec-name">Past and cancelled</h2></div><div style={{ display: "grid", gap: 6, maxWidth: 760 }}>{past.map(row)}</div></section>}

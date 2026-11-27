@@ -26,7 +26,7 @@ export default function Rail({ email, owner, role, initial, avatarUrl, services,
         {item("/", "home", "Home", path === "/" && !listView)}
         {(review || services.includes("projects")) && item(projectsHref, "folder", "Projects", projectsOn)}
         {studio === "admin" && item("/studio", "list", "Studio bookings", path.startsWith("/studio"))}
-        {!owner && services.includes("booking") && item("/bookings", "list", "Studio bookings", path.startsWith("/bookings"))}
+        {!owner && item("/bookings", "list", "Studio bookings", path.startsWith("/bookings"))}
         {review && item("/search", "search", "Search", path.startsWith("/search"))}
       </div>
       <div className="rail-bottom">
