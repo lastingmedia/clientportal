@@ -6,6 +6,7 @@ import { runBalanceSweep, runPendingRetries, runReminders } from "@/lib/studio/c
 import { runConflictCheck } from "@/lib/studio/conflicts";
 import { runDailySummary } from "@/lib/studio/closeout";
 import { runReminderSweep } from "@/lib/studio/reminders";
+import { studioPaused } from "@/lib/studio/live";
 import { runCalendarSync } from "@/lib/studio/sync";
 
 // For hosts that don't keep a long-lived process: call this on a schedule with
@@ -18,6 +19,7 @@ export async function POST(req: Request) {
   if (a.length !== b.length || !crypto.timingSafeEqual(a, b)) return json({ error: "unauthorized" }, 401);
   // clients stuck on onboarding are noticed here too, for hosts that run this instead of the in-process worker
   const stalled = checkStalledOnboarding();
+  if (studioPaused()) return json({ ...(await processDigests()), stalled, studioPaused: true });
   const payments = { balance: await runBalanceSweep(), retries: await runPendingRetries(), reminders: runReminders(), summary: runDailySummary() };
   const calendar = { ...(await runCalendarSync()), conflicts: await runConflictCheck() };
   return json({ ...(await processDigests()), stalled, payments, calendar, sessionReminders: runReminderSweep() });

@@ -375,6 +375,9 @@ function open() {
   // google calendar (phase 3): where a booking's event lives, whether it still needs syncing, and the engineer-calendar conflict flag
   for (const [col, ddl] of [["google_event_id", "TEXT"], ["google_calendar_id", "TEXT"], ["google_dirty", "INTEGER NOT NULL DEFAULT 0"], ["google_claim_at", "INTEGER"], ["engineer_conflict_at", "INTEGER"], ["reminder_5d_sent_at", "INTEGER"], ["reminder_sent_at", "INTEGER"], ["reminder_morning_sent_at", "INTEGER"]] as const)
     if (!has("studio_bookings", col)) db.exec(`ALTER TABLE studio_bookings ADD COLUMN ${col} ${ddl}`);
+  // details that came over from the WordPress plugin and have no screen of their own yet; shown read-only to the team
+  for (const [col, ddl] of [["studio_look", "TEXT NOT NULL DEFAULT ''"], ["shoot_type", "TEXT NOT NULL DEFAULT ''"], ["deliverables", "TEXT NOT NULL DEFAULT ''"], ["legacy", "TEXT"]] as const)
+    if (!has("studio_bookings", col)) db.exec(`ALTER TABLE studio_bookings ADD COLUMN ${col} ${ddl}`);
   db.exec(`CREATE TABLE IF NOT EXISTS studio_busy_cache (
     calendar_id TEXT PRIMARY KEY,
     busy TEXT,                      -- JSON of the last good answer from Google, or null if there has never been one

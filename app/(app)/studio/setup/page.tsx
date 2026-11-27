@@ -20,6 +20,7 @@ export default async function StudioSetupPage({ searchParams }: { searchParams: 
     <>
       <TopBar><Link href="/studio">Studio</Link><span className="sep">/</span><span className="cur">Setup</span></TopBar>
       <div className="content"><div className="page">
+        <p className="badge" style={{ margin: "0 0 10px" }}>Moving from the old WordPress plugin? <Link href="/studio/import">Import its data</Link>.</p>
         <StudioSetupView rooms={listRooms()} engineers={listEngineers()} blackouts={listBlackouts()} settings={{ ...getStudioSettings(), ...getStudioDetails() }} addons={listAddons(false)} googleNotice={typeof g === "string" ? g : ""} timezone={studioTz()}
           stripe={{ configured: stripe.isConfigured(), publishable: stripe.isPublishableConfigured(), testMode: stripe.isTestMode(), webhookSecret: stripe.hasWebhookSecret(), webhookUrl: `${baseUrl() ?? "https://your-site"}/api/stripe/webhook` }} />
       </div></div>

@@ -2,12 +2,14 @@ import { clientIp, json, sameOrigin } from "@/lib/guard";
 import { normEmail } from "@/lib/auth";
 import { limited } from "@/lib/ratelimit";
 import { createPublicCheckout } from "@/lib/studio/checkout";
+import { PAUSED_MESSAGE, studioPaused } from "@/lib/studio/live";
 
 export const dynamic = "force-dynamic";
 
 // A customer holds a slot and starts paying. The browser never sends an amount; the booking's token (not its id) is the only reference returned.
 export async function POST(req: Request) {
   if (!sameOrigin(req)) return json({ error: "forbidden" }, 403);
+  if (studioPaused()) return json({ error: PAUSED_MESSAGE }, 503);
   const ip = clientIp(req);
   const b = await req.json().catch(() => null);
   if (!b || typeof b !== "object") return json({ error: "Bad request" }, 400);

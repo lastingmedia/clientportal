@@ -7,6 +7,7 @@ import { runBalanceSweep, runPendingRetries, runReminders } from "./studio/charg
 import { runConflictCheck } from "./studio/conflicts";
 import { runDailySummary } from "./studio/closeout";
 import { runReminderSweep } from "./studio/reminders";
+import { studioPaused } from "./studio/live";
 import { runCalendarSync } from "./studio/sync";
 
 const g = globalThis as unknown as { __digestTimer?: NodeJS.Timeout };
@@ -30,14 +31,15 @@ export function startDigestWorker() {
       if (Date.now() - lastStallCheck > 3_600_000) {
         lastStallCheck = Date.now();
         try { checkStalledOnboarding(); } catch (e) { log.error("onboarding check failed", e); }
-        try { abandonStaleHolds(); } catch (e) { log.error("studio housekeeping failed", e); }
-        runConflictCheck().catch((e) => log.error("engineer conflict check failed", e));
+        if (!studioPaused()) try { abandonStaleHolds(); } catch (e) { log.error("studio housekeeping failed", e); }
+        if (!studioPaused()) runConflictCheck().catch((e) => log.error("engineer conflict check failed", e));
       }
-      runCalendarSync().catch((e) => log.error("calendar sync failed", e));
-      try { runReminderSweep(); } catch (e) { log.error("session reminders failed", e); }
-      try { runDailySummary(); } catch (e) { log.error("studio daily summary failed", e); }
+      const paused = studioPaused(); // imported from the old plugin and not live yet: no charges, reminders, calendar writes or studio emails
+      if (!paused) runCalendarSync().catch((e) => log.error("calendar sync failed", e));
+      if (!paused) try { runReminderSweep(); } catch (e) { log.error("session reminders failed", e); }
+      if (!paused) try { runDailySummary(); } catch (e) { log.error("studio daily summary failed", e); }
       // payments: charge balances that came due, retry charges that hit a system error, chase unpaid ones (all idempotent, so every tick is safe)
-      runBalanceSweep().then(runPendingRetries).then(() => runReminders()).catch((e) => log.error("payment sweep failed", e));
+      if (!paused) runBalanceSweep().then(runPendingRetries).then(() => runReminders()).catch((e) => log.error("payment sweep failed", e));
       processDigests().catch((e) => log.error("digest run failed", e));
     } catch (e) {
       log.error("digest worker tick failed", e);
