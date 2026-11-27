@@ -18,7 +18,7 @@ const CHARGE_PILL: Record<string, string> = { succeeded: "s-approved", processin
 const rates = (r: Room) => ({ hourly_rate_cents: r.hourlyRateCents, half_day_rate_cents: r.halfDayRateCents, full_day_rate_cents: r.fullDayRateCents });
 
 // The studio calendar for the team: upcoming bookings, a form to add one, and the actions on each (move, change engineer, cancel).
-export default function StudioView({ rooms, engineers, bookings, clients, showClosed, timezone, googleConnected }: { rooms: Room[]; engineers: Engineer[]; bookings: BookingView[]; clients: { id: string; name: string }[]; showClosed: boolean; timezone: string; googleConnected: boolean }) {
+export default function StudioView({ rooms, engineers, bookings, clients, showClosed, past = false, timezone, googleConnected }: { rooms: Room[]; engineers: Engineer[]; bookings: BookingView[]; clients: { id: string; name: string }[]; showClosed: boolean; past?: boolean; timezone: string; googleConnected: boolean }) {
   const router = useRouter();
   const activeRooms = rooms.filter((r) => r.active);
   const [roomFilter, setRoomFilter] = useState(0);
@@ -42,7 +42,8 @@ export default function StudioView({ rooms, engineers, bookings, clients, showCl
   }
 
   const shown = bookings.filter((b) => !roomFilter || b.roomId === roomFilter);
-  const days = [...new Set(shown.map((b) => b.startAt.slice(0, 10)))];
+  const days = [...new Set(shown.map((b) => b.startAt.slice(0, 10)))].sort((a, b) => (past ? b.localeCompare(a) : a.localeCompare(b))); // past: newest first
+  const go = (p: boolean, c: boolean) => router.push(`/studio${p || c ? "?" : ""}${[p ? "when=past" : "", c ? "closed=1" : ""].filter(Boolean).join("&")}`);
   const noSetup = activeRooms.length === 0 || engineers.filter((e) => e.active).length === 0;
 
   async function openEngineer(id: number) {
@@ -81,8 +82,12 @@ export default function StudioView({ rooms, engineers, bookings, clients, showCl
           <option value={0}>All studios</option>
           {activeRooms.map((r) => <option key={r.id} value={r.id}>{r.name}</option>)}
         </select>
+        <select aria-label="Period" value={past ? "past" : "upcoming"} onChange={(e) => go(e.target.value === "past", showClosed)}>
+          <option value="upcoming">Upcoming</option>
+          <option value="past">Past 12 months</option>
+        </select>
         <label style={{ fontSize: 13, display: "inline-flex", gap: 6, alignItems: "center" }}>
-          <input type="checkbox" checked={showClosed} onChange={(e) => router.push(e.target.checked ? "/studio?closed=1" : "/studio")} /> Show cancelled
+          <input type="checkbox" checked={showClosed} onChange={(e) => go(past, e.target.checked)} /> Show cancelled and abandoned
         </label>
         {msg && <span className="badge" role="status">{msg}</span>}
         {err && <span className="err" role="alert">{err}</span>}

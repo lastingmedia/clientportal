@@ -16,15 +16,18 @@ export default async function StudioPage({ searchParams }: { searchParams: Promi
   const user = await currentUser();
   if (!user) redirect(`/login?next=${encodeURIComponent("/studio")}`);
   if (!user.admin) redirect(studioRole(user) === "engineer" ? "/studio/today" : "/");
-  const closed = (await searchParams).closed === "1";
+  const sp = await searchParams;
+  const closed = sp.closed === "1", past = sp.when === "past";
   const today = todayLocal();
+  // Upcoming: yesterday through 90 days ahead. Past: the last 12 months up to yesterday, newest first (see the view).
+  const range = past ? { from: addDays(today, -365), to: addDays(today, -1) } : { from: addDays(today, -1), to: addDays(today, 90) };
   const clients = db.prepare("SELECT id, name FROM clients WHERE internal = 0 AND archived = 0 ORDER BY lower(name)").all() as { id: string; name: string }[];
   return (
     <>
       <TopBar brand="Lasting Media" />
       <div className="content"><div className="page">
-        <StudioView rooms={listRooms()} engineers={listEngineers()} clients={clients} showClosed={closed} timezone={studioTz()} googleConnected={isConnected()}
-          bookings={listBookingsWithPayments({ from: addDays(today, -1), to: addDays(today, 90), includeClosed: closed })} />
+        <StudioView rooms={listRooms()} engineers={listEngineers()} clients={clients} showClosed={closed} past={past} timezone={studioTz()} googleConnected={isConnected()}
+          bookings={listBookingsWithPayments({ ...range, includeClosed: closed })} />
       </div></div>
     </>
   );
