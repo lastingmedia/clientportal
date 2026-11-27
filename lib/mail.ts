@@ -1,5 +1,6 @@
 import nodemailer, { type Transporter } from "nodemailer";
 import type SMTPPool from "nodemailer/lib/smtp-pool";
+import { db } from "./db";
 import { getSetting, workspaceName } from "./settings";
 import { renderEmail, type Cta } from "./mail-html";
 import { smtpOptions } from "../scripts/smtp-options.mjs";
@@ -38,6 +39,10 @@ export async function sendMail(to: string, subject: string, text: string, opts: 
   subject = clean(subject);
   if (!process.env.SMTP_URL) {
     if (process.env.NODE_ENV === "production") throw new Error("SMTP_URL is not configured");
+    try { // keep it where it can be read in the app (/dev/mail); the newest 200 only
+      db.prepare("INSERT INTO dev_mail (to_addr, subject, body, extra, created_at) VALUES (?, ?, ?, ?, ?)").run(to, subject, text, [opts.replyTo ? `Reply-to: ${opts.replyTo}` : "", opts.attachments?.length ? `Attachments: ${opts.attachments.map((a) => a.filename).join(", ")}` : ""].filter(Boolean).join("\n") || null, Date.now());
+      db.prepare("DELETE FROM dev_mail WHERE id NOT IN (SELECT id FROM dev_mail ORDER BY id DESC LIMIT 200)").run();
+    } catch {}
     console.log(`\n[mail] to=${to}\n[mail] subject=${subject}${opts.replyTo ? `\n[mail] reply-to=${opts.replyTo}` : ""}${opts.attachments?.length ? `\n[mail] attachments=${opts.attachments.map((a) => a.filename).join(",")}` : ""}\n${text}\n`);
     return;
   }

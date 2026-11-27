@@ -7,7 +7,7 @@ Work through this top to bottom. Each step says what to do and what you should s
 1. **Start the app**: `npm run dev -- -p 3002` (keys are in `.env.development.local`). Open <http://localhost:3002>.
 2. **Start the Stripe forwarder** in a second Terminal tab: `stripe listen --events payment_intent.succeeded,payment_intent.payment_failed,charge.refunded --forward-to localhost:3002/api/stripe/webhook`. Leave it running. Payments only confirm while it is running.
 3. **Sign in** as the admin (`hello@lastingmedia.com`). In the banner, press **Review and go live** if it says the studio is paused (this local copy only).
-4. **Emails** are printed in the app's Terminal tab as `[mail] to=... subject=...`. That is where you read every email the app "sends".
+4. **Emails**: this copy does not send real email. Every email it would send appears at <http://localhost:3002/dev/mail> (also linked at the top of Setup). Newest first, links clickable. Reload the page to see new ones. Wherever this guide says "check the email", look there.
 5. **Test cards** (any future expiry, any CVC, any ZIP): `4242 4242 4242 4242` works. `4000 0000 0000 0002` is declined. `4000 0025 0000 3155` asks for 3-D Secure. `4000 0000 0000 0341` saves fine but **fails when charged later** (use it to test an unpaid balance).
 6. **Move a booking in time** (to test reminders, the balance charge, close-out): `node scripts/dev-shift.mjs <bookingId> <minutes> --yes`. A negative number puts the session in the past, e.g. `-150` for a 2-hour session that ended 30 minutes ago. The booking's number is shown at the top of its **Details** panel ("Booking details #12"). The background job runs every minute, so wait a minute after shifting.
 
@@ -35,7 +35,7 @@ Work through this top to bottom. Each step says what to do and what you should s
 - [ ] Declined card `4000 0000 0000 0002`: an error shows, the slot stays held, you can retry with a good card.
 - [ ] 3-D Secure card `4000 0025 0000 3155`: complete the test challenge; the booking confirms.
 - [ ] Close the tab mid-payment; the hold expires after the hold time and the slot opens again.
-- [ ] Emails: customer **confirmation** (with the `.ics` attached and a reply-to), studio inbox **new booking** notice (includes the look). Check both in the Terminal.
+- [ ] Emails: customer **confirmation** (with the `.ics` attached and a reply-to), studio inbox **new booking** notice (includes the look). Check both at `/dev/mail`.
 - [ ] A new customer account is created and the confirmation includes a set-password link.
 
 ## 3. Conflicts and availability
