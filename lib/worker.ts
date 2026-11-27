@@ -7,6 +7,7 @@ import { runBalanceSweep, runPendingRetries, runReminders } from "./studio/charg
 import { runConflictCheck } from "./studio/conflicts";
 import { runDailySummary } from "./studio/closeout";
 import { runReminderSweep } from "./studio/reminders";
+import { beat } from "./studio/heartbeat";
 import { studioPaused } from "./studio/live";
 import { runCalendarSync } from "./studio/sync";
 
@@ -26,6 +27,7 @@ export function startDigestWorker() {
   g.__digestTimer = setInterval(() => {
     try {
       if (!acquireLease(LEASE, ttl)) { led = false; return; }
+      beat(); // proof of life for the "scheduled jobs stopped" alert
       if (!led) { led = true; log.info("digest worker: this instance is now the leader", { instance: INSTANCE_ID }); }
       // clients stuck on onboarding: looked at once an hour, and only by the leader
       if (Date.now() - lastStallCheck > 3_600_000) {

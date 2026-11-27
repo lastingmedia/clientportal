@@ -204,16 +204,17 @@ export function handleChargeRefunded(sc: { payment_intent?: string; amount_refun
 }
 
 // The remaining amount unless `amountCents` is given. Admin only (the route enforces who).
-export async function refund(chargeId: number, amountCents = 0): Promise<{ ok: true; amount: number } | { ok: false; error: string }> {
+export async function refund(chargeId: number, amountCents = 0, by: string | null = null): Promise<{ ok: true; amount: number } | { ok: false; error: string }> {
   const c = getCharge(chargeId);
   if (!c || c.status !== "succeeded" || !c.stripe_payment_intent_id) return { ok: false, error: "Only a paid charge can be refunded." };
   const remaining = c.amount_cents - c.refunded_cents;
-  const amount = amountCents > 0 ? Math.min(amountCents, remaining) : remaining;
+  if (amountCents > remaining && remaining > 0) return { ok: false, error: `Only ${dollars(remaining)} is left to refund on this charge.` };
+  const amount = amountCents > 0 ? amountCents : remaining;
   if (amount <= 0) return { ok: false, error: "This charge has already been fully refunded." };
   const r = await stripe.refundPayment(c.stripe_payment_intent_id, amount, `studio-refund-${c.id}-${c.refunded_cents}-${amount}`);
   if (!r.ok) return { ok: false, error: r.error.message };
   update(c.id, { refunded_cents: c.refunded_cents + amount });
-  writeEvent("charge_refunded", c.booking_id, { chargeId: c.id, amountCents: amount, refundId: r.data.id }, null);
+  writeEvent("charge_refunded", c.booking_id, { chargeId: c.id, amountCents: amount, refundId: r.data.id }, by);
   return { ok: true, amount };
 }
 
@@ -296,4 +297,42 @@ export function runReminders(): number {
 export function paymentSummary(bookingId: number): { paidCents: number; refundedCents: number } {
   const r = db.prepare("SELECT COALESCE(SUM(CASE WHEN status = 'succeeded' THEN amount_cents ELSE 0 END), 0) AS paid, COALESCE(SUM(refunded_cents), 0) AS refunded FROM studio_charges WHERE booking_id = ?").get(bookingId) as { paid: number; refunded: number };
   return { paidCents: r.paid, refundedCents: r.refunded };
+}
+
+// ---- support actions for the team ---------------------------------------------------------------------------------------
+
+// Send the customer the link to pay an unpaid charge again, making the link first if it never got one (Stripe was unreachable then).
+export async function resendPaymentLink(chargeId: number, by: string): Promise<{ ok: true } | { ok: false; error: string }> {
+  const c = getCharge(chargeId);
+  if (!c || (c.status !== "failed" && c.status !== "pending")) return { ok: false, error: "Only an unpaid charge has a payment link to send." };
+  const b = loadBooking(c.booking_id);
+  if (!b || b.status === "cancelled" || b.status === "abandoned") return { ok: false, error: "This booking is closed, so there is nothing to collect." };
+  let url = c.payment_link_url ?? "";
+  if (!url) {
+    const link = await stripe.createPaymentLink({ chargeId: c.id, amountCents: c.amount_cents, productName: `Lasting Media Studio, ${TYPE_LABEL[c.charge_type] ?? c.charge_type} (${b.start_at.slice(5, 10)})`, meta: meta(b, c), description: describe(c) });
+    if (!link.ok) return { ok: false, error: `Stripe could not make a payment link: ${link.error.message}` };
+    url = String(link.data.url ?? "");
+    if (!url) return { ok: false, error: "Stripe did not return a payment link." };
+    update(c.id, { payment_link_id: String(link.data.id ?? "") || null, payment_link_url: url });
+  }
+  if (!mail.resendPaymentLink(c.id)) return { ok: false, error: "The link could not be emailed." };
+  writeEvent("payment_link_resent", b.id, { chargeId: c.id }, by);
+  return { ok: true };
+}
+
+// A payment that went through in Stripe but never confirmed here (a missed webhook): ask Stripe, and confirm what it says is paid.
+export async function verifyBookingPayment(bookingId: number, by: string): Promise<{ ok: true; changed: boolean; notes: string[] } | { ok: false; error: string }> {
+  const todo = chargesFor(bookingId).filter((c) => c.status !== "succeeded" && c.status !== "cancelled" && c.stripe_payment_intent_id);
+  if (!todo.length) return { ok: false, error: "There is no unconfirmed payment to check for this booking." };
+  let changed = false;
+  const notes: string[] = [];
+  for (const c of todo) {
+    const r = await stripe.retrievePaymentIntent(c.stripe_payment_intent_id!);
+    if (!r.ok) return { ok: false, error: `Stripe could not be reached: ${r.error.message}` };
+    const pi = r.data as PI;
+    if (pi.status === "succeeded") { changed = (await handlePaymentIntentSucceeded({ ...pi, metadata: { ...(pi.metadata ?? {}), charge_id: String(c.id) } })) || changed; notes.push(`${describe(c)}: paid in Stripe, now confirmed.`); }
+    else notes.push(`${describe(c)}: Stripe says "${pi.status ?? "unknown"}", so it has not been paid.`);
+  }
+  writeEvent("payment_verified", bookingId, { notes }, by);
+  return { ok: true, changed, notes };
 }

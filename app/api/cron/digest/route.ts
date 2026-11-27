@@ -6,6 +6,7 @@ import { runBalanceSweep, runPendingRetries, runReminders } from "@/lib/studio/c
 import { runConflictCheck } from "@/lib/studio/conflicts";
 import { runDailySummary } from "@/lib/studio/closeout";
 import { runReminderSweep } from "@/lib/studio/reminders";
+import { beat } from "@/lib/studio/heartbeat";
 import { studioPaused } from "@/lib/studio/live";
 import { runCalendarSync } from "@/lib/studio/sync";
 
@@ -17,6 +18,7 @@ export async function POST(req: Request) {
   const given = (req.headers.get("authorization") ?? "").replace(/^Bearer /, "");
   const a = Buffer.from(given), b = Buffer.from(secret);
   if (a.length !== b.length || !crypto.timingSafeEqual(a, b)) return json({ error: "unauthorized" }, 401);
+  beat();
   // clients stuck on onboarding are noticed here too, for hosts that run this instead of the in-process worker
   const stalled = checkStalledOnboarding();
   if (studioPaused()) return json({ ...(await processDigests()), stalled, studioPaused: true });

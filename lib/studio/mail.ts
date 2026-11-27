@@ -7,6 +7,8 @@ import { dollars } from "./pricing";
 import { getRoom } from "./availability";
 import { getSetting, setSetting } from "../settings";
 import { overtimeSentence } from "./policy";
+import { emailsSetting } from "./setup";
+import { icsFor } from "./manage";
 
 // Emails for bookings and payments. Plain text (the mailer wraps them in the branded layout), sent after the fact and never
 // allowed to fail the action that caused them: a mail problem is logged, not thrown.
@@ -25,7 +27,14 @@ const safe = (what: string, p: Promise<unknown>) => p.catch((e) => log.error(`st
 // Studio admins (the people who manage bookings and money), not every team member. An admin can be listed twice (in OWNER_EMAILS and as an
 // account), so each address is mailed once.
 const admins = () => [...new Set([...adminEmails(), ...(db.prepare("SELECT email FROM users WHERE role = 'admin' AND active = 1").all() as { email: string }[]).map((r) => r.email)].map((e) => e.toLowerCase()))];
-const team = (subject: string, text: string) => Promise.all(admins().map((to) => sendMail(to, subject, text)));
+// The studio inbox from Setup when one is set, otherwise every admin.
+const teamRecipients = () => { const set = emailsSetting("studio_notify_emails"); return set.length ? set : admins(); };
+const team = (subject: string, text: string) => Promise.all(teamRecipients().map((to) => sendMail(to, subject, text)));
+// Charges still unpaid after every reminder: the escalation address when one is set, otherwise the same people as the rest of the team mail.
+const escalation = (subject: string, text: string) => { const set = emailsSetting("studio_escalation_emails"); return Promise.all((set.length ? set : teamRecipients()).map((to) => sendMail(to, subject, text))); };
+// Mail to a customer: replies go to the studio, and the sender's display name can be the studio's.
+const toCustomer = (to: string, subject: string, text: string, opts: Parameters<typeof sendMail>[3] = {}) =>
+  sendMail(to, subject, text, { ...opts, replyTo: (getSetting("studio_reply_to") ?? "") || emailsSetting("studio_notify_emails")[0] || undefined, fromName: (getSetting("studio_from_name") ?? "") || undefined });
 
 // A problem the team should know about (a failed payment job, a bad webhook). Throttled to one email per kind every 6 hours.
 export function alert(key: string, subject: string, body: string) {
@@ -37,7 +46,8 @@ export function alert(key: string, subject: string, body: string) {
   } catch (e) { log.error("studio alert failed", e); }
 }
 
-export function bookingConfirmed(id: number, newAccountLink?: string | null) {
+// `resend`: the team asked for the customer's confirmation again, so only the customer is emailed.
+export function bookingConfirmed(id: number, newAccountLink?: string | null, resend = false) {
   const b = booking(id); if (!b) return;
   const base = baseUrl() ?? "";
   const lines = [`Hi ${b.client_name.split(" ")[0]},`, "", `You're booked: ${roomName(b)}, ${when(b.start_at, b.end_at)}.`, "",
@@ -45,20 +55,23 @@ export function bookingConfirmed(id: number, newAccountLink?: string | null) {
   if (newAccountLink) lines.push("We set up an account for you so you can see your bookings. Choose a password here (the link works once and expires in 7 days):", newAccountLink, "");
   else lines.push(`See your bookings: ${base}/bookings`, "");
   lines.push(`Change or cancel this booking (free until ${cutoffHours()} hours before): ${base}/booking/${b.manage_token}`, `Add to your calendar: ${base}/api/booking/${b.manage_token}/ics`, "");
-  void safe("confirmation", sendMail(b.client_email, `You're booked: ${roomName(b)}, ${when(b.start_at, b.end_at)}`, lines.join("\n"), { cta: { label: newAccountLink ? "Set your password" : "View your bookings", url: newAccountLink ?? `${base}/bookings` } }));
-  void safe("confirmation (team)", team(`New booking: ${b.client_name}, ${roomName(b)}, ${when(b.start_at, b.end_at)}`, `${b.client_name} (${b.client_email}) booked ${roomName(b)}, ${when(b.start_at, b.end_at)}.\nTotal ${dollars(b.amount_due_cents)}, paid now ${dollars(b.deposit_cents)}.\n\n${base}/studio`));
+  void safe("confirmation", toCustomer(b.client_email, `You're booked: ${roomName(b)}, ${when(b.start_at, b.end_at)}`, lines.join("\n"), { cta: { label: newAccountLink ? "Set your password" : "View your bookings", url: newAccountLink ?? `${base}/bookings` }, attachments: calendarFile(b.manage_token) }));
+  if (!resend) void safe("confirmation (team)", team(`New booking: ${b.client_name}, ${roomName(b)}, ${when(b.start_at, b.end_at)}`, `${b.client_name} (${b.client_email}) booked ${roomName(b)}, ${when(b.start_at, b.end_at)}.\nTotal ${dollars(b.amount_due_cents)}, paid now ${dollars(b.deposit_cents)}.\n\n${base}/studio`));
 }
+
+// The booking as a calendar-file attachment, so it lands in the customer's calendar with one tap.
+const calendarFile = (token: string) => { const f = icsFor(token); return f ? [{ filename: f.filename, content: f.body, contentType: "text/calendar; charset=utf-8; method=PUBLISH" }] : []; };
 
 export function cancelled(id: number, refundedCents: number, refundEligible: boolean) {
   const b = booking(id); if (!b) return;
   const t = [`Hi ${b.client_name.split(" ")[0]},`, "", `Your booking for ${roomName(b)}, ${when(b.start_at, b.end_at)} has been cancelled.`, "",
     refundedCents > 0 ? `We've refunded ${dollars(refundedCents)} to your card. It can take 5 to 10 business days to appear.` : refundEligible ? "" : "Under our cancellation policy this booking isn't eligible for a refund."].filter((x, i, a) => x !== "" || a[i - 1] !== "");
-  void safe("cancellation", sendMail(b.client_email, `Booking cancelled: ${roomName(b)}, ${when(b.start_at, b.end_at)}`, t.join("\n")));
+  void safe("cancellation", toCustomer(b.client_email, `Booking cancelled: ${roomName(b)}, ${when(b.start_at, b.end_at)}`, t.join("\n")));
 }
 
 export function conflictRefunded(id: number, refundedCents: number) {
   const b = booking(id); if (!b) return;
-  void safe("conflict", sendMail(b.client_email, "Your payment was refunded", `Hi ${b.client_name.split(" ")[0]},\n\nYour payment arrived after the time you chose had been taken by someone else, so we couldn't confirm ${roomName(b)}, ${when(b.start_at, b.end_at)}. We've refunded ${dollars(refundedCents)} to your card in full. We're sorry, please book another time at ${baseUrl() ?? ""}/book.`));
+  void safe("conflict", toCustomer(b.client_email, "Your payment was refunded", `Hi ${b.client_name.split(" ")[0]},\n\nYour payment arrived after the time you chose had been taken by someone else, so we couldn't confirm ${roomName(b)}, ${when(b.start_at, b.end_at)}. We've refunded ${dollars(refundedCents)} to your card in full. We're sorry, please book another time at ${baseUrl() ?? ""}/book.`));
 }
 
 type C = { id: number; booking_id: number; charge_type: string; amount_cents: number; payment_link_url: string | null; failure_message: string; reminders_sent: number };
@@ -69,16 +82,16 @@ const label = (t: string) => ({ deposit: "deposit", full: "session payment", bal
 export function chargeFailed(chargeId: number) {
   const c = charge(chargeId); const b = c && booking(c.booking_id); if (!c || !b) return;
   const link = c.payment_link_url ? `\nPay securely here: ${c.payment_link_url}\n` : "\nPlease contact us to arrange payment.\n";
-  void safe("charge failed", sendMail(b.client_email, `Payment needed: ${dollars(c.amount_cents)} for your ${roomName(b)} session`, `Hi ${b.client_name.split(" ")[0]},\n\nWe couldn't charge your card for the ${label(c.charge_type)} of ${dollars(c.amount_cents)} for ${roomName(b)}, ${when(b.start_at, b.end_at)}.${link}\nThank you.`, c.payment_link_url ? { cta: { label: "Pay now", url: c.payment_link_url } } : {}));
+  void safe("charge failed", toCustomer(b.client_email, `Payment needed: ${dollars(c.amount_cents)} for your ${roomName(b)} session`, `Hi ${b.client_name.split(" ")[0]},\n\nWe couldn't charge your card for the ${label(c.charge_type)} of ${dollars(c.amount_cents)} for ${roomName(b)}, ${when(b.start_at, b.end_at)}.${link}\nThank you.`, c.payment_link_url ? { cta: { label: "Pay now", url: c.payment_link_url } } : {}));
   void safe("charge failed (team)", team(`Payment failed: ${b.client_name}, ${dollars(c.amount_cents)}`, `The ${label(c.charge_type)} of ${dollars(c.amount_cents)} for ${b.client_name} (${b.client_email}), ${roomName(b)}, ${when(b.start_at, b.end_at)} could not be collected.\nReason: ${c.failure_message || "card declined"}.\nThe customer has been emailed a payment link and will get reminders.\n\n${baseUrl() ?? ""}/studio`));
 }
 export function chargeReminder(chargeId: number, n: number, of: number) {
   const c = charge(chargeId); const b = c && booking(c.booking_id); if (!c || !b) return;
-  void safe("reminder", sendMail(b.client_email, `Reminder: ${dollars(c.amount_cents)} is still unpaid for your ${roomName(b)} session`, `Hi ${b.client_name.split(" ")[0]},\n\nThis is reminder ${n} of ${of}. The ${label(c.charge_type)} of ${dollars(c.amount_cents)} for ${roomName(b)}, ${when(b.start_at, b.end_at)} hasn't been paid.\n${c.payment_link_url ? `\nPay securely here: ${c.payment_link_url}\n` : "\nPlease contact us to arrange payment.\n"}\nThank you.`, c.payment_link_url ? { cta: { label: "Pay now", url: c.payment_link_url } } : {}));
+  void safe("reminder", toCustomer(b.client_email, `Reminder: ${dollars(c.amount_cents)} is still unpaid for your ${roomName(b)} session`, `Hi ${b.client_name.split(" ")[0]},\n\nThis is reminder ${n} of ${of}. The ${label(c.charge_type)} of ${dollars(c.amount_cents)} for ${roomName(b)}, ${when(b.start_at, b.end_at)} hasn't been paid.\n${c.payment_link_url ? `\nPay securely here: ${c.payment_link_url}\n` : "\nPlease contact us to arrange payment.\n"}\nThank you.`, c.payment_link_url ? { cta: { label: "Pay now", url: c.payment_link_url } } : {}));
 }
 export function chargeEscalated(chargeId: number) {
   const c = charge(chargeId); const b = c && booking(c.booking_id); if (!c || !b) return;
-  void safe("escalation", team(`Unpaid after ${c.reminders_sent} reminders: ${b.client_name}, ${dollars(c.amount_cents)}`, `${b.client_name} (${b.client_email}) still hasn't paid the ${label(c.charge_type)} of ${dollars(c.amount_cents)} for ${roomName(b)}, ${when(b.start_at, b.end_at)}, after ${c.reminders_sent} reminders. It needs a personal follow-up, or void the charge if it was settled another way.\n\n${baseUrl() ?? ""}/studio`));
+  void safe("escalation", escalation(`Unpaid after ${c.reminders_sent} reminders: ${b.client_name}, ${dollars(c.amount_cents)}`, `${b.client_name} (${b.client_email}) still hasn't paid the ${label(c.charge_type)} of ${dollars(c.amount_cents)} for ${roomName(b)}, ${when(b.start_at, b.end_at)}, after ${c.reminders_sent} reminders. It needs a personal follow-up, or void the charge if it was settled another way.\n\n${baseUrl() ?? ""}/studio`));
 }
 // "2x Extra mic $50.00; Overtime (30 min past booked end) $150.00" from the ledger row's line items
 const itemised = (id: number): string[] => {
@@ -90,7 +103,7 @@ const itemised = (id: number): string[] => {
 export function chargeReceipt(chargeId: number) {
   const c = charge(chargeId); const b = c && booking(c.booking_id); if (!c || !b || c.charge_type === "deposit" || c.charge_type === "full") return; // checkout is covered by the confirmation
   const lines = itemised(c.id);
-  void safe("receipt", sendMail(b.client_email, `Receipt: ${dollars(c.amount_cents)} for your ${roomName(b)} session`, `Hi ${b.client_name.split(" ")[0]},\n\nWe received your payment of ${dollars(c.amount_cents)} (${label(c.charge_type)}) for ${roomName(b)}, ${when(b.start_at, b.end_at)}.${lines.length ? `\n\n${lines.join("\n")}` : ""}\n\nThank you.`));
+  void safe("receipt", toCustomer(b.client_email, `Receipt: ${dollars(c.amount_cents)} for your ${roomName(b)} session`, `Hi ${b.client_name.split(" ")[0]},\n\nWe received your payment of ${dollars(c.amount_cents)} (${label(c.charge_type)}) for ${roomName(b)}, ${when(b.start_at, b.end_at)}.${lines.length ? `\n\n${lines.join("\n")}` : ""}\n\nThank you.`));
 }
 
 // The once-a-day list for the team of everything charged at close-out.
@@ -112,7 +125,7 @@ export function engineerConflict(bookingId: number, engineerName: string, block:
 export function rescheduled(id: number, oldStart: string, oldEnd: string) {
   const b = booking(id); if (!b) return;
   const base = baseUrl() ?? "";
-  void safe("rescheduled", sendMail(b.client_email, `Booking rescheduled: ${roomName(b)}, ${when(b.start_at, b.end_at)}`, `Hi ${b.client_name.split(" ")[0]},\n\nYour booking has been moved to ${roomName(b)}, ${when(b.start_at, b.end_at)} (it was ${when(oldStart, oldEnd)}).\n\nChange or cancel it, or add it to your calendar: ${base}/booking/${b.manage_token}`, { cta: { label: "View your booking", url: `${base}/booking/${b.manage_token}` } }));
+  void safe("rescheduled", toCustomer(b.client_email, `Booking rescheduled: ${roomName(b)}, ${when(b.start_at, b.end_at)}`, `Hi ${b.client_name.split(" ")[0]},\n\nYour booking has been moved to ${roomName(b)}, ${when(b.start_at, b.end_at)} (it was ${when(oldStart, oldEnd)}).\n\nChange or cancel it, or add it to your calendar: ${base}/booking/${b.manage_token}`, { cta: { label: "View your booking", url: `${base}/booking/${b.manage_token}` } }));
   void safe("rescheduled (team)", team(`Customer rescheduled: ${b.client_name}, ${roomName(b)}, ${when(b.start_at, b.end_at)}`, `${b.client_name} (${b.client_email}) moved their booking to ${roomName(b)}, ${when(b.start_at, b.end_at)}. It was ${when(oldStart, oldEnd)}.\n\n${base}/studio`));
 }
 // A customer cancelled their own booking (they've already been emailed about the refund).
@@ -139,5 +152,13 @@ export function reminder(id: number, kind: "5day" | "day_before" | "morning") {
   if (b.booking_type === "public") lines.push("", overtimeSentence());
   if (text.closing) lines.push("", text.closing);
   lines.push("", `View, reschedule or cancel this booking: ${link}`);
-  void safe(`reminder (${kind})`, sendMail(b.client_email, text.subject, lines.filter((l, i, a) => l !== "" || a[i - 1] !== "").join("\n"), { cta: { label: "View this booking", url: link } }));
+  void safe(`reminder (${kind})`, toCustomer(b.client_email, text.subject, lines.filter((l, i, a) => l !== "" || a[i - 1] !== "").join("\n"), { cta: { label: "View this booking", url: link } }));
+}
+
+// The team re-sends a customer the link to pay a charge that didn't go through.
+export function resendPaymentLink(chargeId: number): boolean {
+  const c = charge(chargeId); const b = c && booking(c.booking_id);
+  if (!c || !b || !c.payment_link_url) return false;
+  void safe("payment link resent", toCustomer(b.client_email, `Payment link: ${dollars(c.amount_cents)} for your ${roomName(b)} session`, `Hi ${b.client_name.split(" ")[0]},\n\nHere is the secure link to pay the ${label(c.charge_type)} of ${dollars(c.amount_cents)} for your ${roomName(b)} session on ${when(b.start_at, b.end_at)}:\n\n${c.payment_link_url}\n\nIf you have any questions, just reply to this email.`, { cta: { label: "Pay securely", url: c.payment_link_url } }));
+  return true;
 }

@@ -178,8 +178,14 @@ const COLS = `b.id, b.room_id AS roomId, r.name AS roomName, b.status, b.booking
   b.amount_due_cents AS amountDueCents, b.deposit_cents AS depositCents, b.hold_expires_at AS holdExpiresAt, b.created_at AS createdAt, b.payment_flag AS paymentFlag, b.engineer_conflict_at IS NOT NULL AS engineerConflict, b.google_event_id IS NOT NULL AS onCalendar`;
 const FROM = "FROM studio_bookings b JOIN studio_rooms r ON r.id = b.room_id LEFT JOIN studio_engineers e ON e.id = b.engineer_id";
 
-export function listBookings(o: { from?: string; to?: string; roomId?: number; includeClosed?: boolean } = {}): BookingView[] {
+export function listBookings(o: { from?: string; to?: string; roomId?: number; includeClosed?: boolean; unpaid?: boolean } = {}): BookingView[] {
   const where: string[] = [], args: (string | number)[] = [];
+  // Unpaid: every live booking with money still owed, whatever its date (a flagged balance or a failed charge)
+  if (o.unpaid) {
+    where.push("(b.payment_flag != '' OR EXISTS (SELECT 1 FROM studio_charges c WHERE c.booking_id = b.id AND c.status = 'failed'))", "b.status = 'confirmed'");
+    if (o.roomId) { where.push("b.room_id = ?"); args.push(o.roomId); }
+    return (db.prepare(`SELECT ${COLS} ${FROM} WHERE ${where.join(" AND ")} ORDER BY b.start_at DESC LIMIT 500`).all(...args) as BookingView[]).map(withHold);
+  }
   if (o.from) { where.push("b.end_at > ?"); args.push(`${o.from} 00:00:00`); }
   if (o.to) { where.push("b.start_at < ?"); args.push(`${o.to} 23:59:59`); }
   if (o.roomId) { where.push("b.room_id = ?"); args.push(o.roomId); }

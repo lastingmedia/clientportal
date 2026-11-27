@@ -22,10 +22,38 @@ export function getStudioSettings(): StudioSettings {
   }
   return out;
 }
-export const getStudioDetails = () => ({ studioAddress: (getSetting("studio_address") ?? "").trim() });
+export const getStudioDetails = () => ({
+  studioAddress: (getSetting("studio_address") ?? "").trim(),
+  notifyEmails: (getSetting("studio_notify_emails") ?? "").trim(),         // where the team's studio mail goes (empty = every admin)
+  escalationEmails: (getSetting("studio_escalation_emails") ?? "").trim(), // who hears about charges still unpaid after every reminder (empty = same as above)
+  fromName: (getSetting("studio_from_name") ?? "").trim(),                 // display name on customer mail (the address itself is MAIL_FROM)
+  replyTo: (getSetting("studio_reply_to") ?? "").trim(),                   // where customer replies go
+  redirectUrl: (getSetting("studio_redirect_url") ?? "").trim(),           // where the customer lands after paying (empty = stay on the page)
+  consentVersion: (getSetting("studio_consent_version") ?? "").trim(),
+});
+const EMAIL = /^[^\s@<>,;]+@[^\s@<>,;]+\.[^\s@<>,;]+$/;
+// "a@x.com, b@y.com" -> clean list, or null when anything in it isn't an email address
+export const parseEmailList = (v: string): string[] | null => { const parts = v.split(/[\s,;]+/).filter(Boolean); return parts.length <= 8 && parts.every((p) => p.length <= 191 && EMAIL.test(p)) ? [...new Set(parts.map((p) => p.toLowerCase()))] : null; };
+export const emailsSetting = (key: string): string[] => parseEmailList(getSetting(key) ?? "") ?? [];
 export const getGoogleSettings = () => ({ googleCalendarId: cleanCalendarId(getSetting("studio_google_calendar_id")), engineerInviteBusy: getSetting("studio_engineer_invite_busy") !== "0" });
 export function saveStudioSettings(patch: Record<string, unknown>): StudioSettings | Fail {
   if (patch.studioAddress !== undefined) { if (typeof patch.studioAddress !== "string" || patch.studioAddress.length > 255) return { error: "The studio address is too long", status: 400 }; setSetting("studio_address", patch.studioAddress.replace(/\s+/g, " ").trim() || null); }
+  for (const [field, key, what] of [["notifyEmails", "studio_notify_emails", "studio inbox"], ["escalationEmails", "studio_escalation_emails", "escalation address"]] as const) {
+    if (patch[field] === undefined) continue;
+    if (typeof patch[field] !== "string") return { error: `The ${what} must be text`, status: 400 };
+    const list = parseEmailList(patch[field] as string);
+    if (!list) return { error: `The ${what} must be up to 8 email addresses, separated by commas`, status: 400 };
+    setSetting(key, list.join(", ") || null);
+  }
+  if (patch.replyTo !== undefined) { if (typeof patch.replyTo !== "string") return { error: "The reply-to address must be text", status: 400 }; const t = patch.replyTo.trim(); if (t && !EMAIL.test(t)) return { error: "The reply-to address must be one email address", status: 400 }; setSetting("studio_reply_to", t.toLowerCase() || null); }
+  if (patch.fromName !== undefined) { if (typeof patch.fromName !== "string" || patch.fromName.length > 80) return { error: "The sender name is too long (80 characters at most)", status: 400 }; setSetting("studio_from_name", patch.fromName.replace(/["\\\r\n<>]/g, "").trim() || null); }
+  if (patch.redirectUrl !== undefined) {
+    if (typeof patch.redirectUrl !== "string" || patch.redirectUrl.length > 500) return { error: "The redirect address is too long", status: 400 };
+    const t = patch.redirectUrl.trim();
+    if (t) { try { if (new URL(t).protocol !== "https:") throw new Error(); } catch { return { error: "The redirect address must be a full https:// link", status: 400 }; } }
+    setSetting("studio_redirect_url", t || null);
+  }
+  if (patch.consentVersion !== undefined) { if (typeof patch.consentVersion !== "string" || patch.consentVersion.length > 40) return { error: "The consent version is too long (40 characters at most)", status: 400 }; setSetting("studio_consent_version", patch.consentVersion.trim() || null); }
   if (patch.googleCalendarId !== undefined) { if (typeof patch.googleCalendarId !== "string" || patch.googleCalendarId.length > 255) return { error: "googleCalendarId is a Google Calendar ID", status: 400 }; setSetting("studio_google_calendar_id", cleanCalendarId(patch.googleCalendarId) || null); }
   if (patch.engineerInviteBusy !== undefined) { if (typeof patch.engineerInviteBusy !== "boolean") return { error: "engineerInviteBusy must be true or false", status: 400 }; setSetting("studio_engineer_invite_busy", patch.engineerInviteBusy ? "1" : "0"); }
   for (const k of Object.keys(KEYS) as (keyof StudioSettings)[]) {

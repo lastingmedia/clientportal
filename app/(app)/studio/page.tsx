@@ -17,7 +17,7 @@ export default async function StudioPage({ searchParams }: { searchParams: Promi
   if (!user) redirect(`/login?next=${encodeURIComponent("/studio")}`);
   if (!user.admin) redirect(studioRole(user) === "engineer" ? "/studio/today" : "/");
   const sp = await searchParams;
-  const closed = sp.closed === "1", past = sp.when === "past";
+  const closed = sp.closed === "1", past = sp.when === "past", unpaid = sp.when === "unpaid";
   const today = todayLocal();
   // Upcoming: yesterday through 90 days ahead. Past: the last 12 months up to yesterday, newest first (see the view).
   const range = past ? { from: addDays(today, -365), to: addDays(today, -1) } : { from: addDays(today, -1), to: addDays(today, 90) };
@@ -26,8 +26,8 @@ export default async function StudioPage({ searchParams }: { searchParams: Promi
     <>
       <TopBar brand="Lasting Media" />
       <div className="content"><div className="page">
-        <StudioView rooms={listRooms()} engineers={listEngineers()} clients={clients} showClosed={closed} past={past} timezone={studioTz()} googleConnected={isConnected()}
-          bookings={listBookingsWithPayments({ ...range, includeClosed: closed })} />
+        <StudioView rooms={listRooms()} engineers={listEngineers()} clients={clients} showClosed={closed} past={past} unpaid={unpaid} timezone={studioTz()} googleConnected={isConnected()}
+          bookings={listBookingsWithPayments(unpaid ? { unpaid: true } : { ...range, includeClosed: closed })} />
       </div></div>
     </>
   );

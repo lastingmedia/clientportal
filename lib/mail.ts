@@ -8,9 +8,9 @@ const clean = (s: string) => s.replace(/[\r\n]+/g, " ").slice(0, 200);
 
 // The display name on outgoing mail follows the Site name set in Settings (if one is set); the address always
 // comes from MAIL_FROM.
-function fromHeader(): string {
+function fromHeader(nameOverride?: string): string {
   const base = process.env.MAIL_FROM ?? "Review <no-reply@localhost>";
-  const site = getSetting("workspace_name");
+  const site = nameOverride || getSetting("workspace_name");
   if (!site) return base;
   const addr = /<([^>]+)>/.exec(base)?.[1] ?? base.trim();
   return `"${site.replace(/["\\\r\n<>]/g, "")}" <${addr}>`;
@@ -34,16 +34,18 @@ function transport(): Transporter {
 }
 
 // With SMTP_URL set, sends real mail. Otherwise (development only) prints the message to the console.
-export async function sendMail(to: string, subject: string, text: string, opts: { unsubscribeUrl?: string; cta?: Cta } = {}) {
+export async function sendMail(to: string, subject: string, text: string, opts: { unsubscribeUrl?: string; cta?: Cta; fromName?: string; replyTo?: string; attachments?: { filename: string; content: string; contentType: string }[] } = {}) {
   subject = clean(subject);
   if (!process.env.SMTP_URL) {
     if (process.env.NODE_ENV === "production") throw new Error("SMTP_URL is not configured");
-    console.log(`\n[mail] to=${to}\n[mail] subject=${subject}\n${text}\n`);
+    console.log(`\n[mail] to=${to}\n[mail] subject=${subject}${opts.replyTo ? `\n[mail] reply-to=${opts.replyTo}` : ""}${opts.attachments?.length ? `\n[mail] attachments=${opts.attachments.map((a) => a.filename).join(",")}` : ""}\n${text}\n`);
     return;
   }
   await transport().sendMail({
-    from: fromHeader(),
+    from: fromHeader(opts.fromName),
     to, subject, text,
+    ...(opts.replyTo ? { replyTo: opts.replyTo } : {}),
+    ...(opts.attachments?.length ? { attachments: opts.attachments } : {}),
     html: renderEmail(text, { brand: workspaceName() === "Workspace" ? "Lasting Media" : workspaceName(), logoUrl: logoUrl(), cta: opts.cta, unsubscribeUrl: opts.unsubscribeUrl }),
     // tell auto-responders (out-of-office, vacation replies) not to answer machine-generated mail
     headers: { "Auto-Submitted": "auto-generated", "X-Auto-Response-Suppress": "All" },
