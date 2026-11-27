@@ -5,6 +5,14 @@ import { getSetting, workspaceName } from "./settings";
 import { renderEmail, type Cta } from "./mail-html";
 import { smtpOptions } from "../scripts/smtp-options.mjs";
 
+// development only: where unsent emails are kept so they can be read at /dev/mail. Created on first use, so a server that was already running needs no restart.
+let devTable = false;
+export function devMailTable() {
+  if (devTable) return;
+  db.exec("CREATE TABLE IF NOT EXISTS dev_mail (id INTEGER PRIMARY KEY AUTOINCREMENT, to_addr TEXT NOT NULL, subject TEXT NOT NULL, body TEXT NOT NULL, extra TEXT, created_at INTEGER NOT NULL)");
+  devTable = true;
+}
+
 const clean = (s: string) => s.replace(/[\r\n]+/g, " ").slice(0, 200);
 
 // The display name on outgoing mail follows the Site name set in Settings (if one is set); the address always
@@ -40,6 +48,7 @@ export async function sendMail(to: string, subject: string, text: string, opts: 
   if (!process.env.SMTP_URL) {
     if (process.env.NODE_ENV === "production") throw new Error("SMTP_URL is not configured");
     try { // keep it where it can be read in the app (/dev/mail); the newest 200 only
+      devMailTable();
       db.prepare("INSERT INTO dev_mail (to_addr, subject, body, extra, created_at) VALUES (?, ?, ?, ?, ?)").run(to, subject, text, [opts.replyTo ? `Reply-to: ${opts.replyTo}` : "", opts.attachments?.length ? `Attachments: ${opts.attachments.map((a) => a.filename).join(", ")}` : ""].filter(Boolean).join("\n") || null, Date.now());
       db.prepare("DELETE FROM dev_mail WHERE id NOT IN (SELECT id FROM dev_mail ORDER BY id DESC LIMIT 200)").run();
     } catch {}

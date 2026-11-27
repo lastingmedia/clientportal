@@ -3,6 +3,7 @@ import { notFound, redirect } from "next/navigation";
 import TopBar from "@/components/topbar";
 import { currentUser } from "@/lib/auth";
 import { db } from "@/lib/db";
+import { devMailTable } from "@/lib/mail";
 
 export const dynamic = "force-dynamic";
 
@@ -20,6 +21,7 @@ export default async function DevMailPage() {
   const user = await currentUser();
   if (!user) redirect(`/login?next=${encodeURIComponent("/dev/mail")}`);
   if (!user.admin) redirect("/");
+  devMailTable();
   const rows = db.prepare("SELECT id, to_addr, subject, body, extra, created_at FROM dev_mail ORDER BY id DESC LIMIT 100").all() as Row[];
   return (
     <>
