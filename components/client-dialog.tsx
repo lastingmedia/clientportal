@@ -29,7 +29,7 @@ export default function ClientDialog({ client, onClose, onCreated }: { client?: 
       if (!u.ok) { const e = await u.json().catch(() => ({})); setErr(`${client ? "Saved, but the" : "Client created, but the"} logo wasn't uploaded: ${e.error ?? "try again"}`); setBusy(false); if (!client) router.refresh(); return; }
     } else if (removeLogo && client?.logoUrl) await fetch(`/api/clients/${id}/logo`, { method: "DELETE" });
     onClose();
-    if (!client && onCreated) onCreated(d.id); else if (!client) router.push(`/client/${d.id}`); else router.refresh();
+    if (!client && onCreated) onCreated(d.id); else if (!client) router.push(`/client/${d.id}/settings#people`); else router.refresh();
   }
   return (
     <Modal title={client ? "Edit client" : "New client"} onClose={onClose}>

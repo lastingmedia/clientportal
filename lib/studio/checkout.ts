@@ -135,6 +135,12 @@ export const withPayments = (views: BookingView[]): BookingView[] => views.map((
 export const listBookingsWithPayments = (o: Parameters<typeof listBookings>[0] = {}) => withPayments(listBookings(o));
 export const bookingWithPayments = (id: number) => { const v = getBookingView(id); return v && withPayments([v])[0]; };
 
+// Everything booked for one client (linked to it, or booked by one of its people), newest first. Team view.
+export function bookingsForClient(clientId: string): BookingView[] {
+  const ids = (db.prepare(`SELECT b.id FROM studio_bookings b WHERE b.status IN ('confirmed', 'cancelled') AND (b.client_id = ? OR b.client_email IN (SELECT email FROM client_members WHERE client_id = ?)) ORDER BY b.start_at DESC LIMIT 100`).all(clientId, clientId) as { id: number }[]).map((r) => r.id);
+  return withPayments(ids.map((id) => getBookingView(id)).filter((v): v is BookingView => !!v));
+}
+
 // A signed-in customer's own bookings, newest first.
 export function bookingsForCustomer(email: string): BookingView[] {
   const ids = (db.prepare(`SELECT b.id FROM studio_bookings b WHERE b.status IN ('confirmed', 'cancelled') AND (b.client_email = ? OR b.client_id IN (SELECT client_id FROM client_members WHERE email = ?)) ORDER BY b.start_at DESC LIMIT 100`).all(email, email) as { id: number }[]).map((r) => r.id);

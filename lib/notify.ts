@@ -198,7 +198,7 @@ function alertSubject(i: Row, name: string): string {
 const openUrl = (key: string, base: string) =>
   key.startsWith("project:") ? `${base}/project/${key.slice(8)}`
   : key.startsWith("dash:") ? `${base}/projects/${key.slice(5)}`
-  : key.startsWith("client:") ? `${base}/client/${key.slice(7)}#onboarding`
+  : key.startsWith("client:") ? `${base}/client/${key.slice(7)}/settings#onboarding`
   : `${base}/asset/${key}`;
 
 function describe(i: Row): string {
