@@ -3,13 +3,14 @@ import { useRouter } from "next/navigation";
 import { useState } from "react";
 import Modal from "./modal";
 
-export type ClientInfo = { id: string; name: string; notes: string | null; logoUrl?: string | null };
+export type ClientInfo = { id: string; name: string; notes: string | null; clientType?: string; logoUrl?: string | null };
 
 // A new client, or a client's name and notes.
 export default function ClientDialog({ client, onClose, onCreated }: { client?: ClientInfo; onClose: () => void; onCreated?: (id: string) => void }) {
   const router = useRouter();
   const [name, setName] = useState(client?.name ?? "");
   const [notes, setNotes] = useState(client?.notes ?? "");
+  const [clientType, setClientType] = useState(client?.clientType ?? "");
   const [file, setFile] = useState<File | null>(null);
   const [removeLogo, setRemoveLogo] = useState(false);
   const preview = file ? URL.createObjectURL(file) : removeLogo ? null : client?.logoUrl ?? null;
@@ -18,7 +19,7 @@ export default function ClientDialog({ client, onClose, onCreated }: { client?: 
   async function submit(e: React.FormEvent) {
     e.preventDefault();
     setBusy(true); setErr("");
-    const r = await fetch(client ? `/api/clients/${client.id}` : "/api/clients", { method: client ? "PATCH" : "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ name, notes }) });
+    const r = await fetch(client ? `/api/clients/${client.id}` : "/api/clients", { method: client ? "PATCH" : "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ name, notes, clientType }) });
     const d = await r.json().catch(() => ({}));
     if (!r.ok) { setErr(d.error ?? "Something went wrong"); setBusy(false); return; }
     const id = client?.id ?? d.id;
@@ -41,6 +42,7 @@ export default function ClientDialog({ client, onClose, onCreated }: { client?: 
               {preview && <button type="button" className="linkbtn" onClick={() => { setFile(null); setRemoveLogo(true); }}>Remove</button>}
             </div></div>
           <label className="field"><span>Client name</span><input autoFocus value={name} maxLength={120} onChange={(e) => setName(e.target.value)} placeholder="e.g. Acme Co." /></label>
+          <label className="field"><span>Client type <span className="badge">(optional, e.g. Retainer)</span></span><input list="client-types" value={clientType} maxLength={40} onChange={(e) => setClientType(e.target.value)} placeholder="e.g. Retainer" /><datalist id="client-types"><option value="Retainer" /><option value="Project" /><option value="Studio" /></datalist></label>
           <label className="field"><span>Notes <span className="badge">(optional, only the team sees these)</span></span><textarea rows={3} value={notes} maxLength={2000} onChange={(e) => setNotes(e.target.value)} placeholder="Billing contact, preferences…" /></label>
           {!client && <span className="badge">Next you&apos;ll add the people at this client. They&apos;ll see all of its projects.</span>}
           {err && <span className="err" role="alert">{err}</span>}

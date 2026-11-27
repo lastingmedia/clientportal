@@ -7,7 +7,7 @@ import { currentUser } from "@/lib/auth";
 import { pendingImageThumbs, pendingPdfThumbs } from "@/lib/assets";
 import { timeAgo } from "@/lib/format";
 import { listClients } from "@/lib/clients";
-import { hasService } from "@/lib/services";
+import { SERVICES, clientServices, hasService } from "@/lib/services";
 import { PROJECT_FILTERS, PROJECT_SORTS, listProjects, type ProjectFilter, type ProjectSort } from "@/lib/projects";
 
 export const dynamic = "force-dynamic";
@@ -46,7 +46,7 @@ export default async function Dashboard({ searchParams }: { searchParams: Promis
       <div className="content">
         <div className="page">
           {user.owner && <ThumbBackfill images={pendingImageThumbs()} pdfs={pendingPdfThumbs()} />}
-          <ProjectsView projects={projects} clients={listClients(user).map((c) => ({ id: c.id, name: c.name, internal: c.internal, archived: c.archived, projects: c.projects, people: c.people, logoUrl: c.logoUrl, updatedAt: c.updatedAt, updated: timeAgo(c.updatedAt, now) }))} filter={filter} sort={sort} view={view} owner={user.owner} workspace={workspaceName()} />
+          <ProjectsView projects={projects} clients={listClients(user).map((c) => ({ id: c.id, name: c.name, internal: c.internal, archived: c.archived, projects: c.projects, people: c.people, logoUrl: c.logoUrl, clientType: c.clientType, services: clientServices(c.id).map((k) => SERVICES.find((s) => s.key === k)!.label), updatedAt: c.updatedAt, updated: timeAgo(c.updatedAt, now) }))} filter={filter} sort={sort} view={view} owner={user.owner} workspace={workspaceName()} />
         </div>
       </div>
     </>

@@ -423,6 +423,7 @@ function open() {
     project_id TEXT, folder_id TEXT, asset_id TEXT, created_at INTEGER NOT NULL
   )`);
   if (!has("clients", "logo")) db.exec("ALTER TABLE clients ADD COLUMN logo TEXT");
+  if (!has("clients", "client_type")) db.exec("ALTER TABLE clients ADD COLUMN client_type TEXT NOT NULL DEFAULT ''");
   if (!has("projects", "client")) db.exec("ALTER TABLE projects ADD COLUMN client TEXT");
   if (!has("projects", "description")) db.exec("ALTER TABLE projects ADD COLUMN description TEXT");
   db.exec(`CREATE TABLE IF NOT EXISTS comment_files (

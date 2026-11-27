@@ -16,7 +16,7 @@ const nm = (s: unknown) => (typeof s === "string" ? s.replace(/\s+/g, " ").trim(
 const okName = (n: string) => n.length >= 1 && n.length <= 120;
 const clean = (s: unknown, max: number) => (typeof s === "string" ? s.replace(/\s+/g, " ").trim().slice(0, max) : "");
 
-export type ClientRow = { id: string; name: string; internal: boolean; archived: boolean; notes: string | null; projects: number; people: number; updatedAt: number; logoUrl: string | null };
+export type ClientRow = { id: string; name: string; internal: boolean; archived: boolean; notes: string | null; clientType: string; projects: number; people: number; updatedAt: number; logoUrl: string | null };
 
 export function internalClientId(): string {
   const r = db.prepare("SELECT id FROM clients WHERE internal = 1 ORDER BY created_at LIMIT 1").get() as { id: string } | undefined;
@@ -26,8 +26,8 @@ export function internalClientId(): string {
   return id;
 }
 
-const rowOf = (r: { id: string; name: string; internal: number; archived: number; notes: string | null; updated_at: number; logo: string | null }): ClientRow => ({
-  id: r.id, name: r.name, internal: !!r.internal, archived: !!r.archived, notes: r.notes, logoUrl: r.logo ? `/api/clients/${r.id}/logo?v=${r.logo.slice(0, 8)}` : null,
+const rowOf = (r: { id: string; name: string; internal: number; archived: number; notes: string | null; client_type?: string | null; updated_at: number; logo: string | null }): ClientRow => ({
+  id: r.id, name: r.name, internal: !!r.internal, archived: !!r.archived, notes: r.notes, clientType: r.client_type ?? "", logoUrl: r.logo ? `/api/clients/${r.id}/logo?v=${r.logo.slice(0, 8)}` : null,
   updatedAt: Math.max(r.updated_at, (db.prepare("SELECT MAX(updated_at) AS u FROM projects WHERE client_id = ?").get(r.id) as { u: number | null }).u ?? 0),
   projects: (db.prepare("SELECT COUNT(*) AS n FROM projects WHERE client_id = ?").get(r.id) as { n: number }).n,
   people: (db.prepare("SELECT COUNT(*) AS n FROM client_members WHERE client_id = ?").get(r.id) as { n: number }).n,
@@ -54,17 +54,17 @@ export function findOrCreateClient(name: string, by: string): string {
   return createClient(n, by) as string;
 }
 
-export function createClient(name: unknown, by: string, notes?: unknown): string | { error: string; status: number } {
+export function createClient(name: unknown, by: string, notes?: unknown, clientType?: unknown): string | { error: string; status: number } {
   const n = nm(name);
   if (!okName(n)) return { error: "Give the client a name (up to 120 characters)", status: 400 };
   if (db.prepare("SELECT 1 FROM clients WHERE lower(name) = lower(?)").get(n)) return { error: "A client with that name already exists", status: 409 };
   const id = randomUUID();
-  db.prepare("INSERT INTO clients (id, name, notes, created_by, updated_at) VALUES (?, ?, ?, ?, ?)").run(id, n, clean(notes, 2000) || null, by, Date.now());
+  db.prepare("INSERT INTO clients (id, name, notes, client_type, created_by, updated_at) VALUES (?, ?, ?, ?, ?, ?)").run(id, n, clean(notes, 2000) || null, clean(clientType, 40), by, Date.now());
   setClientServices(id, ["review"]); // new clients start with Review; switch others on from the client page
   return id;
 }
 
-export function updateClient(id: string, patch: { name?: unknown; notes?: unknown; archived?: unknown; services?: unknown }): { ok: true } | { error: string; status: number } {
+export function updateClient(id: string, patch: { name?: unknown; notes?: unknown; clientType?: unknown; archived?: unknown; services?: unknown }): { ok: true } | { error: string; status: number } {
   const c = db.prepare("SELECT internal FROM clients WHERE id = ?").get(id) as { internal: number } | undefined;
   if (!c) return { error: "not found", status: 404 };
   if (patch.services !== undefined) {
@@ -73,6 +73,7 @@ export function updateClient(id: string, patch: { name?: unknown; notes?: unknow
     setClientServices(id, patch.services);
     syncScopedShares(); // switching Review on or off grants or withdraws the client's access to its files
   }
+  if (patch.clientType !== undefined) db.prepare("UPDATE clients SET client_type = ? WHERE id = ?").run(clean(patch.clientType, 40), id);
   if (patch.name !== undefined) {
     const n = nm(patch.name);
     if (!okName(n)) return { error: "Give the client a name (up to 120 characters)", status: 400 };

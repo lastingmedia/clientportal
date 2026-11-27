@@ -4,21 +4,24 @@ import { gradientFor } from "@/lib/format";
 import { Icon } from "./icons";
 import Menu, { type MenuItem } from "./menu";
 
-export type ClientCardData = { id: string; name: string; internal: boolean; archived: boolean; projects: number; people: number; logoUrl: string | null; updated: string };
+export type ClientCardData = { id: string; name: string; internal: boolean; archived: boolean; projects: number; people: number; logoUrl: string | null; clientType: string; services: string[]; updated: string };
 
-// One client tile: its logo as the cover, its name, how much is inside, and a "…" menu.
+// One client on the team's home page: logo on the left; name, client type and the services provided on the right; a "..." menu on hover.
 export default function ClientCard({ c, items }: { c: ClientCardData; items: MenuItem[] }) {
-  const sub = `${c.projects} ${c.projects === 1 ? "project" : "projects"}${c.internal ? " · Team only" : ` · ${c.people} ${c.people === 1 ? "person" : "people"}`}${c.archived ? " · Archived" : ""}`;
   return (
-    <div className="pcard">
-      <Link href={`/client/${c.id}`} aria-label={`Open ${c.name}`}>
-        <div className={`pcover${c.logoUrl ? " logo" : ""}`} style={c.logoUrl ? undefined : { background: gradientFor(c.name) }}>
+    <div className="ccard">
+      <Link href={`/client/${c.id}`} className="ccard-link" aria-label={`Open ${c.name}`}>
+        <span className="ccard-logo" style={c.logoUrl ? undefined : { background: gradientFor(c.name) }}>
           {/* eslint-disable-next-line @next/next/no-img-element */}
           {c.logoUrl && <img src={c.logoUrl} alt="" loading="lazy" />}
-          <div className="ptitle"><strong>{c.name}</strong><span>{sub}</span></div>
-        </div>
+        </span>
+        <span className="ccard-text">
+          <strong>{c.name}{c.archived && <span className="pill" style={{ marginLeft: 8 }}>Archived</span>}</strong>
+          <span>{c.internal ? "Team only" : `Client Type: ${c.clientType || "\u2014"}`}</span>
+          {!c.internal && <span>Services Provided: {c.services.join(", ")}</span>}
+        </span>
       </Link>
-      <div className="pcard-foot"><span>Updated {c.updated}</span><Menu align="right" label={`Actions for ${c.name}`} trigger={<span className="icon-btn" style={{ pointerEvents: "none" }}><Icon name="dots" size={18} /></span>} items={items} /></div>
+      <span className="ccard-menu"><Menu align="right" label={`Actions for ${c.name}`} trigger={<span className="icon-btn" style={{ pointerEvents: "none" }}><Icon name="dots" size={18} /></span>} items={items} /></span>
     </div>
   );
 }

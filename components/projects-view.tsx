@@ -9,7 +9,7 @@ import ClientCard from "./client-card";
 import ProjectCard, { type P } from "./project-card";
 import ProjectDetailsDialog, { type ClientOption } from "./project-details-dialog";
 
-export type ClientSummary = { id: string; name: string; internal: boolean; archived: boolean; projects: number; people: number; logoUrl: string | null; updatedAt: number; updated: string };
+export type ClientSummary = { id: string; name: string; internal: boolean; archived: boolean; projects: number; people: number; logoUrl: string | null; clientType: string; services: string[]; updatedAt: number; updated: string };
 const FILTERS = { active: "Active", archived: "Archived", all: "All" } as const;
 const SORTS = { name: "Name", updated: "Recently updated", created: "Recently created" } as const;
 
@@ -68,7 +68,7 @@ export default function ProjectsView({ projects, clients, filter, sort, view, ow
       )}
 
       {view === "grid" && owner && (
-        <div className="pgrid">
+        <div className="cgrid">
           {clientCards.map((c) => <ClientCard key={c.id} c={c} items={[
             { label: "Open client", icon: "arrow", onSelect: () => router.push(`/client/${c.id}`) },
             { label: "New project", icon: "plus", onSelect: () => setDialog({ kind: "project", clientId: c.id }) },
