@@ -170,13 +170,18 @@ export function importLegacy(input: unknown, opts: { dryRun: boolean; confirmRes
   }));
 
   const chargeIds = new Set<number>(), dedupe = new Set<string>();
+  const orphans: { id: number; booking: string; status: string; type: string; amount: number; refunded: number; pi: string; paidAt: string; createdAt: string }[] = [];
   const CH = some(charges.map((r) => {
     const id = int(r.id);
     if (!id || id < 1 || Number.isNaN(id) || chargeIds.has(id)) { err("A charge has a missing or repeated id."); return null; }
     chargeIds.add(id);
     const tag = `Charge ${id}`;
     const booking = int(r.booking_id);
-    if (!booking || !bookIds.has(booking)) err(`${tag} belongs to an unknown booking (${str(r.booking_id, 20)}).`);
+    if (!booking || !bookIds.has(booking)) {
+      // a charge whose booking was deleted on the old site cannot be attached to anything here; keep it on record instead of refusing the file
+      orphans.push({ id, booking: str(r.booking_id, 20), status: str(r.status, 20), type: str(r.charge_type, 20), amount: int(r.amount_cents) ?? 0, refunded: int(r.refunded_cents) ?? 0, pi: str(r.stripe_payment_intent_id, 191), paidAt: str(r.paid_at, 30), createdAt: str(r.created_at, 30) });
+      return null;
+    }
     const status = str(r.status, 20), type = str(r.charge_type, 20), key = str(r.dedupe_key, 191);
     if (!CHARGE_STATUS.has(status)) err(`${tag} has a status this app does not know: "${status}".`);
     if (!CHARGE_TYPE.has(type)) err(`${tag} has a type this app does not know: "${type}".`);
@@ -196,6 +201,8 @@ export function importLegacy(input: unknown, opts: { dryRun: boolean; confirmRes
     };
   }));
 
+  const usdc = (n: number) => `$${(n / 100).toFixed(2)}`;
+  for (const o of orphans) warn(`Charge ${o.id} (${usdc(o.amount)} ${o.type}, ${o.status}${o.pi ? `, Stripe ${o.pi}` : ""}) belongs to booking ${o.booking}, which is not in the export (deleted on the old site?). Not imported as a charge; kept in the event log. If real money moved, check it in Stripe.`);
   const EV = events.map((r) => {
     const booking = int(r.booking_id);
     let detail = blank(r.detail) ? null : str(r.detail, 20000);
@@ -221,6 +228,7 @@ export function importLegacy(input: unknown, opts: { dryRun: boolean; confirmRes
   if (!rooms.length) err("The file has no studios.");
 
   rep.counts = { studios: R.length, openingHours: RU.length, blackouts: BL.length, engineers: EN.length, addons: AD.length, bookings: BO.length, charges: CH.length, events: EV.length, settings: toSet.length };
+  if (orphans.length) rep.counts.skippedOrphanCharges = orphans.length;
   const live = bookings.filter((b) => b.status === "confirmed").length;
   if (live !== rep.upcoming) rep.counts.pastConfirmed = live - rep.upcoming;
   if (errors.length) return rep;
@@ -253,6 +261,7 @@ export function importLegacy(input: unknown, opts: { dryRun: boolean; confirmRes
     for (const r of CH) iCh.run(r.id, r.booking, r.type, r.key, r.items, r.amount, r.status, r.pi, r.fcode, r.fmsg, r.attempts, r.linkId, r.linkUrl, r.failedAt, r.reminders, r.nextReminder, r.escalated, r.paidAt, r.via, r.refunded, r.by, r.created, r.updated);
     const iEv = db.prepare("INSERT INTO studio_event_log (booking_id, event, detail, actor, created_at) VALUES (?,?,?,?,?)");
     for (const r of EV) iEv.run(r.booking, r.event, r.detail, r.actor, r.created);
+    for (const o of orphans) iEv.run(null, "legacy_orphan_charge", JSON.stringify(o), null, Date.now());
     for (const [k, v] of toSet) setSetting(k, v);
     setSetting("studio_imported_at", String(Date.now()));
     pauseStudio(opts.actor);
