@@ -5,6 +5,7 @@ import { checkStalledOnboarding } from "@/lib/onboarding";
 import { runBalanceSweep, runPendingRetries, runReminders } from "@/lib/studio/charges";
 import { runConflictCheck } from "@/lib/studio/conflicts";
 import { runDailySummary } from "@/lib/studio/closeout";
+import { runReminderSweep } from "@/lib/studio/reminders";
 import { runCalendarSync } from "@/lib/studio/sync";
 
 // For hosts that don't keep a long-lived process: call this on a schedule with
@@ -19,5 +20,5 @@ export async function POST(req: Request) {
   const stalled = checkStalledOnboarding();
   const payments = { balance: await runBalanceSweep(), retries: await runPendingRetries(), reminders: runReminders(), summary: runDailySummary() };
   const calendar = { ...(await runCalendarSync()), conflicts: await runConflictCheck() };
-  return json({ ...(await processDigests()), stalled, payments, calendar });
+  return json({ ...(await processDigests()), stalled, payments, calendar, sessionReminders: runReminderSweep() });
 }

@@ -6,11 +6,12 @@ import { baseUrl } from "../notify";
 import { dollars } from "./pricing";
 import { getRoom } from "./availability";
 import { getSetting, setSetting } from "../settings";
+import { overtimeSentence } from "./policy";
 
 // Emails for bookings and payments. Plain text (the mailer wraps them in the branded layout), sent after the fact and never
 // allowed to fail the action that caused them: a mail problem is logged, not thrown.
-type B = { id: number; room_id: number; start_at: string; end_at: string; client_name: string; client_email: string; amount_due_cents: number; deposit_cents: number; manage_token: string };
-const booking = (id: number) => db.prepare("SELECT id, room_id, start_at, end_at, client_name, client_email, amount_due_cents, deposit_cents, manage_token FROM studio_bookings WHERE id = ?").get(id) as B | undefined;
+type B = { id: number; room_id: number; start_at: string; end_at: string; client_name: string; client_email: string; amount_due_cents: number; deposit_cents: number; manage_token: string; booking_type: string };
+const booking = (id: number) => db.prepare("SELECT id, room_id, start_at, end_at, client_name, client_email, amount_due_cents, deposit_cents, manage_token, booking_type FROM studio_bookings WHERE id = ?").get(id) as B | undefined;
 
 const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"], DAYS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
 const clock = (s: string) => { const h = Number(s.slice(11, 13)); return `${h % 12 || 12}:${s.slice(14, 16)} ${h < 12 ? "AM" : "PM"}`; };
@@ -118,4 +119,25 @@ export function rescheduled(id: number, oldStart: string, oldEnd: string) {
 export function customerCancelled(id: number, refundedCents: number) {
   const b = booking(id); if (!b) return;
   void safe("customer cancelled (team)", team(`Customer cancelled: ${b.client_name}, ${roomName(b)}, ${when(b.start_at, b.end_at)}`, `${b.client_name} (${b.client_email}) cancelled ${roomName(b)}, ${when(b.start_at, b.end_at)}.\n${refundedCents > 0 ? `${dollars(refundedCents)} was refunded under the cancellation policy.` : "No refund was due under the cancellation policy."}\n\n${baseUrl() ?? ""}/studio`));
+}
+
+// Session reminders. The same facts in each (studio, date and time, address with a map link, the link to manage the booking), worded for how close the session is.
+const LONG_DAYS = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"], LONG_MONTHS = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
+const longDate = (s: string) => { const d = new Date(Date.UTC(+s.slice(0, 4), +s.slice(5, 7) - 1, +s.slice(8, 10))); return `${LONG_DAYS[d.getUTCDay()]}, ${LONG_MONTHS[d.getUTCMonth()]} ${d.getUTCDate()}`; };
+export function reminder(id: number, kind: "5day" | "day_before" | "morning") {
+  const b = booking(id); if (!b || !b.client_email) return;
+  const base = baseUrl() ?? "", room = roomName(b), time = clock(b.start_at), first = b.client_name.trim().split(/\s+/)[0];
+  const address = (getSetting("studio_address") ?? "").trim();
+  const text = {
+    "5day": { heading: "Your studio session is coming up", intro: `Just a heads-up: your session is coming up on ${longDate(b.start_at)}. Here are the details:`, subject: `Coming up: ${room} on ${longDate(b.start_at)} at ${time}`, closing: "Plans changed? You can reschedule or cancel from your booking page." },
+    morning: { heading: "See you today", intro: "Your studio session is today:", subject: `Today: ${room} at ${time}`, closing: "Running late or need to reach us? Just reply to this email." },
+    day_before: { heading: "See you tomorrow", intro: "This is a reminder about your upcoming session:", subject: `Reminder: ${room} tomorrow at ${time}`, closing: "" },
+  }[kind];
+  const link = `${base}/booking/${b.manage_token}`;
+  const lines = [text.heading, "", first ? `Hi ${first},` : "", text.intro, "", `${room}, ${when(b.start_at, b.end_at)}`];
+  if (address) lines.push(address, `Map: https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(address)}`);
+  if (b.booking_type === "public") lines.push("", overtimeSentence());
+  if (text.closing) lines.push("", text.closing);
+  lines.push("", `View, reschedule or cancel this booking: ${link}`);
+  void safe(`reminder (${kind})`, sendMail(b.client_email, text.subject, lines.filter((l, i, a) => l !== "" || a[i - 1] !== "").join("\n"), { cta: { label: "View this booking", url: link } }));
 }

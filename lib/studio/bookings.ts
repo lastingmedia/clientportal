@@ -101,7 +101,7 @@ export function rescheduleBooking(id: number, newStartRaw: unknown, by: string, 
     if (!check.ok) check = checkSlot(b.room_id, newStart, newEnd, base);
     if (!check.ok) return slotFail(check.reason);
     // a balance still waiting to be charged moves with the booking (it is charged when the session ends)
-    db.prepare("UPDATE studio_bookings SET start_at = ?, end_at = ?, engineer_id = ?, google_dirty = 1, engineer_conflict_at = NULL, updated_at = ?" + (b.balance_charge_status === "pending" ? ", balance_due_at = ?" : "") + " WHERE id = ?")
+    db.prepare("UPDATE studio_bookings SET start_at = ?, end_at = ?, engineer_id = ?, google_dirty = 1, engineer_conflict_at = NULL, reminder_5d_sent_at = NULL, reminder_sent_at = NULL, reminder_morning_sent_at = NULL, updated_at = ?" + (b.balance_charge_status === "pending" ? ", balance_due_at = ?" : "") + " WHERE id = ?")
       .run(...[newStart, newEnd, check.engineerId || null, Date.now(), ...(b.balance_charge_status === "pending" ? [newEnd] : []), id]);
     const changed = (b.engineer_id ?? 0) !== check.engineerId;
     logEvent("booking_rescheduled", id, { from: b.start_at, to: newStart, engineerChanged: changed }, by);

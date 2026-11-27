@@ -6,6 +6,7 @@ import { abandonStaleHolds } from "./studio/bookings";
 import { runBalanceSweep, runPendingRetries, runReminders } from "./studio/charges";
 import { runConflictCheck } from "./studio/conflicts";
 import { runDailySummary } from "./studio/closeout";
+import { runReminderSweep } from "./studio/reminders";
 import { runCalendarSync } from "./studio/sync";
 
 const g = globalThis as unknown as { __digestTimer?: NodeJS.Timeout };
@@ -33,6 +34,7 @@ export function startDigestWorker() {
         runConflictCheck().catch((e) => log.error("engineer conflict check failed", e));
       }
       runCalendarSync().catch((e) => log.error("calendar sync failed", e));
+      try { runReminderSweep(); } catch (e) { log.error("session reminders failed", e); }
       try { runDailySummary(); } catch (e) { log.error("studio daily summary failed", e); }
       // payments: charge balances that came due, retry charges that hit a system error, chase unpaid ones (all idempotent, so every tick is safe)
       runBalanceSweep().then(runPendingRetries).then(() => runReminders()).catch((e) => log.error("payment sweep failed", e));
