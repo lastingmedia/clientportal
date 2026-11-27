@@ -36,7 +36,10 @@ export function userServices(user: User): ServiceKey[] {
   const rows = db.prepare(
     `SELECT DISTINCT s.service FROM client_services s JOIN client_members m ON m.client_id = s.client_id JOIN clients c ON c.id = s.client_id
      WHERE m.email = ? AND c.internal = 0 AND c.archived = 0`).all(user.email) as { service: ServiceKey }[];
-  return rows.map((r) => r.service).filter((k) => BUILT_KEYS.includes(k));
+  const keys = new Set<ServiceKey>(rows.map((r) => r.service).filter((k) => BUILT_KEYS.includes(k)));
+  // anyone who has booked a studio session under their email is a booking customer, even if no client has been linked to them yet
+  if (db.prepare("SELECT 1 FROM studio_bookings WHERE client_email = ? AND status IN ('confirmed', 'cancelled') LIMIT 1").get(user.email)) keys.add("booking");
+  return [...keys];
 }
 
 export const hasService = (user: User, key: ServiceKey) => userServices(user).includes(key);
