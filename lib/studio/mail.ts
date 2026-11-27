@@ -53,7 +53,8 @@ const lookLine = (id: number) => { const l = (db.prepare("SELECT studio_look FRO
 const studioName = () => (getSetting("studio_from_name") ?? "").trim() || "Lasting Media Studio";
 const signoff = () => ["", "Thanks,", studioName(), "Questions? Just reply to this email."];
 const hoursText = (start: string, end: string) => { const h = minutesBetween(start, end) / 60; return `${h} ${h === 1 ? "hour" : "hours"}`; };
-const whereLines = (): string[] => { const a = (getSetting("studio_address") ?? "").trim(); return a ? [`Where: ${a}`, `Map: https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(a)}`] : []; };
+const mapUrl = (a: string) => `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(a)}`;
+const whereLines = (): string[] => { const a = (getSetting("studio_address") ?? "").trim(); return a ? [`Where: [${a}](${mapUrl(a)})`] : []; };
 const shortWhen = (start: string) => { const d = new Date(Date.UTC(+start.slice(0, 4), +start.slice(5, 7) - 1, +start.slice(8, 10))); return `${DAYS[d.getUTCDay()]} ${MONTHS[d.getUTCMonth()]} ${d.getUTCDate()}, ${clock(start).replace(":00", "")}`; };
 
 // `resend`: the team asked for the customer's confirmation again, so only the customer is emailed.
@@ -68,12 +69,12 @@ export function bookingConfirmed(id: number, newAccountLink?: string | null, res
     ...whereLines(),
     ...(x?.show_title ? [`Project: ${x.show_title}`] : []),
     `Total: ${money}`, "",
-    `Add to your calendar: ${base}/api/booking/${b.manage_token}/ics`,
-    `Change or cancel this booking (free until ${cutoffHours()} hours before): ${base}/booking/${b.manage_token}`, ""];
-  if (newAccountLink) lines.push("We set up an account for you so you can see your bookings. Choose a password here (the link works once and expires in 7 days):", newAccountLink);
-  else lines.push(`See all your bookings: ${base}/bookings`);
+    `[Add to your calendar](${base}/api/booking/${b.manage_token}/ics)`,
+    `Free changes until ${cutoffHours()} hours before your session: [change or cancel this booking](${base}/booking/${b.manage_token})`, ""];
+  if (newAccountLink) lines.push(`We set up an account for you so you can see your bookings. [Set your password](${newAccountLink}) (the link works once and expires in 7 days).`);
+  else lines.push(`[See all your bookings](${base}/bookings)`);
   lines.push(...signoff());
-  void safe("confirmation", toCustomer(b.client_email, `Your session is booked: ${roomName(b)}, ${shortWhen(b.start_at)}`, lines.join("\n"), { cta: { label: newAccountLink ? "Set your password" : "View your bookings", url: newAccountLink ?? `${base}/bookings` }, attachments: calendarFile(b.manage_token) }));
+  void safe("confirmation", toCustomer(b.client_email, `Your session is booked: ${roomName(b)}, ${shortWhen(b.start_at)}`, lines.join("\n"), { attachments: calendarFile(b.manage_token) }));
   if (!resend) void safe("confirmation (team)", team(`New booking: ${b.client_name}, ${roomName(b)}, ${when(b.start_at, b.end_at)}`, `${b.client_name} (${b.client_email}) booked ${roomName(b)}, ${when(b.start_at, b.end_at)}.\nTotal ${dollars(b.amount_due_cents)}, paid now ${dollars(b.deposit_cents)}.${lookLine(id)}\n\n${base}/studio`));
 }
 
@@ -85,8 +86,8 @@ export function cancelled(id: number, refundedCents: number, refundEligible: boo
   const base = baseUrl() ?? "";
   const t = [`Hi ${b.client_name.split(" ")[0]},`, "", `Your booking for ${roomName(b)}, ${when(b.start_at, b.end_at)} has been cancelled.`, "",
     refundedCents > 0 ? `We've refunded ${dollars(refundedCents)} to your card. It can take 5 to 10 business days to appear.` : refundEligible ? "" : `Under our cancellation policy this booking isn't eligible for a refund (cancel at least ${cutoffHours()} hours ahead for one).`,
-    "", `Want another time? Book here: ${base}/book`, ...signoff()].filter((l, i, a) => l !== "" || a[i - 1] !== "");
-  void safe("cancellation", toCustomer(b.client_email, `Booking cancelled: ${roomName(b)}, ${shortWhen(b.start_at)}`, t.join("\n"), { cta: { label: "Book another time", url: `${base}/book` } }));
+    "", `Want another time? [Book another time](${base}/book)`, ...signoff()].filter((l, i, a) => l !== "" || a[i - 1] !== "");
+  void safe("cancellation", toCustomer(b.client_email, `Booking cancelled: ${roomName(b)}, ${shortWhen(b.start_at)}`, t.join("\n")));
 }
 
 export function conflictRefunded(id: number, refundedCents: number) {
@@ -162,8 +163,8 @@ export function reminder(id: number, kind: "5day" | "day_before" | "morning") {
   }[kind];
   const link = `${base}/booking/${b.manage_token}`;
   const lines = [text.heading, "", first ? `Hi ${first},` : "", text.intro, "", `${room}, ${when(b.start_at, b.end_at)}`];
-  if (address) lines.push(address, `Map: https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(address)}`);
-  if (b.booking_type === "public") lines.push("", overtimeSentence());
+  if (address) lines.push(`[${address}](${mapUrl(address)})`);
+  if (b.booking_type === "public") lines.push("", `*NOTE: ${overtimeSentence()}*`);
   if (text.closing) lines.push("", text.closing);
   lines.push("", `View, reschedule or cancel this booking: ${link}`);
   void safe(`reminder (${kind})`, toCustomer(b.client_email, text.subject, lines.filter((l, i, a) => l !== "" || a[i - 1] !== "").join("\n"), { cta: { label: "View this booking", url: link } }));
@@ -173,6 +174,6 @@ export function reminder(id: number, kind: "5day" | "day_before" | "morning") {
 export function resendPaymentLink(chargeId: number): boolean {
   const c = charge(chargeId); const b = c && booking(c.booking_id);
   if (!c || !b || !c.payment_link_url) return false;
-  void safe("payment link resent", toCustomer(b.client_email, `Payment link: ${dollars(c.amount_cents)} for your ${roomName(b)} session`, [`Hi ${b.client_name.split(" ")[0]},`, "", `We weren't able to collect the ${label(c.charge_type)} of ${dollars(c.amount_cents)} for your ${roomName(b)} session on ${when(b.start_at, b.end_at)} from the card on file, so here is a secure link to pay it:`, "", c.payment_link_url, "", "It only takes a minute, and you can pay with any card.", ...signoff()].join("\n"), { cta: { label: "Pay securely", url: c.payment_link_url } }));
+  void safe("payment link resent", toCustomer(b.client_email, `Payment link: ${dollars(c.amount_cents)} for your ${roomName(b)} session`, [`Hi ${b.client_name.split(" ")[0]},`, "", `We weren't able to collect the ${label(c.charge_type)} of ${dollars(c.amount_cents)} for your ${roomName(b)} session on ${when(b.start_at, b.end_at)} from the card on file, so here is a secure link to pay it: [Pay now](${c.payment_link_url})`, "", "It only takes a minute, and you can pay with any card.", ...signoff()].join("\n")));
   return true
 }

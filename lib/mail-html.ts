@@ -2,6 +2,11 @@
 // body, an optional button, and a quiet footer. The text version is always sent too.
 const esc = (s: string) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
 const URL_RE = /(https?:\/\/[^\s<>"']+[^\s<>"'.,;:!?)])/g;
+// [label](url) becomes a named link; *a whole paragraph* in asterisks is italic. The plain-text version gets "label: url" and no asterisks.
+const MD = /\[([^\]\n]+)\]\((https?:\/\/[^\s)]+)\)/g;
+const anchor = (label: string, url: string) => `<a href="${url.replace(/&/g, "&amp;")}" style="color:#17171c;font-weight:600;text-decoration:underline">${esc(label)}</a>`;
+const inline = (s: string) => { let out = "", last = 0; for (const m of s.matchAll(MD)) { out += linkify(s.slice(last, m.index)) + anchor(m[1], m[2]); last = (m.index ?? 0) + m[0].length; } return out + linkify(s.slice(last)); };
+export const plainText = (t: string) => t.replace(MD, "$1: $2").replace(/^\*([^\n]+)\*$/gm, "$1");
 const linkify = (s: string) => esc(s).replace(URL_RE, (u) => `<a href="${u}" style="color:#17171c;text-decoration:underline;word-break:break-all">${u}</a>`);
 
 export type Cta = { label: string; url: string };
@@ -15,6 +20,8 @@ export function renderEmail(text: string, o: { brand: string; logoUrl?: string |
   for (const block of blocks) {
     const lines = block.split("\n");
     if (/^(Change how often|Unsubscribe in one click)/.test(lines[0])) { footer.push(...lines); continue; }
+    const it = /^\*([\s\S]+)\*$/.exec(block.trim());
+    if (it) { out.push(`<p style="${P}"><em>${inline(it[1])}</em></p>`); continue; }
     if (!/^\s/.test(lines[0]) && lines.length > 1 && lines.slice(1).every((l) => /^\s/.test(l))) {
       // a group: a heading, bullet lines, and link lines ("Open: url", "Compare v1 → v2 (…): url")
       const items = lines.slice(1).map((l) => l.trim());
@@ -28,7 +35,7 @@ export function renderEmail(text: string, o: { brand: string; logoUrl?: string |
     } else {
       // the button carries the main link, so a paragraph shouldn't repeat it as a raw URL
       const shown = (o.cta ? lines.map((l) => l.split(o.cta!.url).join("").trim()) : lines).filter((l) => l.length);
-      if (shown.length) out.push(`<p style="${P}">${shown.map(linkify).join("<br>")}</p>`);
+      if (shown.length) out.push(`<p style="${P}">${shown.map(inline).join("<br>")}</p>`);
     }
   }
   const header = o.logoUrl
