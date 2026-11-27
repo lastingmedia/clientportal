@@ -50,7 +50,7 @@ function DayCalendar({ month, onMonth, open, selected, onPick, today, lastMonth 
           const can = !!open?.has(d), on = d === selected;
           return (
             <button key={d} type="button" role="gridcell" disabled={!can} aria-pressed={on} aria-label={`${longDate(d)}${can ? "" : ", no times available"}`} onClick={() => onPick(d)}
-              className={on ? "primary" : ""} style={{ height: 40, padding: 0, opacity: can ? 1 : 0.3, outline: d === today && !on ? "1px solid var(--line-2)" : undefined }}>
+              style={{ height: 40, padding: 0, opacity: can ? 1 : 0.3, fontWeight: can ? 600 : 400, outline: d === today && !on ? "1px solid var(--line-2)" : undefined, ...(on ? { background: "#111", color: "#fff", border: "2px solid #fff" } : can ? { background: "#fff", color: "#111", borderColor: "#fff" } : {}) }}>
               {Number(d.slice(8, 10))}
             </button>
           );
