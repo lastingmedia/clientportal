@@ -290,6 +290,7 @@ function open() {
     end_at TEXT NOT NULL,
     reason TEXT NOT NULL DEFAULT ''
   );
+  -- NOT USED: this app has no engineers any more. The table (and engineer_id on bookings) stays so existing data is never deleted.
   CREATE TABLE IF NOT EXISTS studio_engineers (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     name TEXT NOT NULL,

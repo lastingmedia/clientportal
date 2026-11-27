@@ -5,7 +5,7 @@ import { isHhmm, localToUtcMs, normLocal, nowLocal, studioTz } from "./time";
 
 // Imports an export file made by tools/wordpress-export/lmb-export.php from the old WordPress plugin. Rules:
 //  - Nothing is written unless every row checks out; one problem refuses the whole file (all or nothing, one transaction).
-//  - Ids are kept (rooms, engineers, add-ons, bookings, charges), so Stripe objects that carry our booking/charge ids still match.
+//  - Ids are kept (rooms, add-ons, bookings, charges), so Stripe objects that carry our booking/charge ids still match.
 //  - Times: the plugin stored studio wall-clock strings, kept as they are; "when did this happen" fields become real moments, which
 //    needs the time zone, so the file's zone must equal STUDIO_TIMEZONE.
 //  - Secrets are never in the file. After a real import the studio is PAUSED until an admin goes live (see live.ts).
@@ -100,17 +100,7 @@ export function importLegacy(input: unknown, opts: { dryRun: boolean; confirmRes
     return s && e ? { room: room || null, s, e, reason: str(r.reason, 255) } : null;
   }));
 
-  const engIds = new Set<number>();
-  const EN = some(engineers.map((r) => {
-    const id = int(r.id);
-    if (!id || id < 1 || Number.isNaN(id) || engIds.has(id)) { err(`An engineer has a missing or repeated id.`); return null; }
-    engIds.add(id);
-    const email = str(r.email, 191).trim().toLowerCase();
-    if (!email) warn(`Engineer "${str(r.name, 60)}" has no email, so they will not be able to see their own sessions until one is added.`);
-    const ids = str(r.room_ids, 191).split(",").map((x) => Number(x.trim())).filter((n) => Number.isInteger(n) && n > 0);
-    for (const n of ids) if (!roomIds.has(n)) warn(`Engineer "${str(r.name, 60)}" is cleared for studio ${n}, which does not exist.`);
-    return { id, name: str(r.name, 191).trim() || email || `Engineer ${id}`, email, cal: str(r.calendar_id, 255), rooms: ids.join(","), priority: int(r.priority) ?? 100, active: flag(r.active), created: moment(r.created_at, `Engineer ${id} created_at`) ?? importTime };
-  }));
+  if (engineers.length) warn(`${engineers.length} engineer${engineers.length === 1 ? "" : "s"} in the file ${engineers.length === 1 ? "is" : "are"} not imported: this app has no engineers.`);
 
   const AD = some(addons.map((r) => {
     const id = int(r.id), price = int(r.price_cents);
@@ -137,8 +127,6 @@ export function importLegacy(input: unknown, opts: { dryRun: boolean; confirmRes
     tokens.add(token);
     const start = local(r.start_at, `${tag} start`, true), end = local(r.end_at, `${tag} end`, true);
     if (start && end && end <= start) err(`${tag} ends before it starts.`);
-    const eng = int(r.engineer_id);
-    if (eng && !engIds.has(eng)) { warn(`${tag} has engineer ${eng}, who is not in the export; left unassigned.`); }
     const balance = str(r.balance_charge_status, 20) || "not_applicable";
     if (!BALANCE_STATUS.has(balance)) err(`${tag} has a balance status this app does not know: "${balance}".`);
     const cents = (k: string) => { const n = int(r[k]); if (n === null) return 0; if (Number.isNaN(n) || n < 0) { err(`${tag}: ${k} is not a valid amount.`); return 0; } return n; };
@@ -155,13 +143,13 @@ export function importLegacy(input: unknown, opts: { dryRun: boolean; confirmRes
     if (end && end > now && status === "confirmed") rep.upcoming++;
     if (status === "pending" && hold && hold > now) rep.liveHolds++;
     return {
-      id, room: room as number, status, type, start: start as string, end: end as string, eng: eng && engIds.has(eng) ? eng : null,
+      id, room: room as number, status, type, start: start as string, end: end as string, eng: null,
       name: str(r.client_name, 191), email, phone: str(r.client_phone, 50), title: str(r.show_title, 191), descr: str(r.show_description), attendees: Math.max(1, int(r.attendee_count) ?? 1), notes: str(r.notes),
       due: cents("amount_due_cents"), deposit: cents("deposit_cents"), hold, token, balance, balanceDue: local(r.balance_due_at, `${tag} balance due`), flag: str(r.payment_flag, 30),
       cust: str(r.stripe_customer_id, 191) || null, pi: str(r.stripe_payment_intent_id, 191) || null, pm: str(r.stripe_payment_method_id, 191) || null,
       consentAt: moment(r.consent_at, `${tag} consent time`), consentIp: str(r.consent_ip, 64), consentVersion: str(r.consent_version, 40),
       gEvent, gCal: str(r.google_calendar_id, 255) || null, gDirty: !gEvent && status === "confirmed" && end && end > now ? 1 : 0, // confirmed, still ahead, never put on the calendar
-      conflict: moment(r.engineer_conflict_at, `${tag} engineer conflict time`),
+      conflict: null,
       r5: moment(r.reminder_5d_sent_at, `${tag} 5-day reminder time`), r1: moment(r.reminder_sent_at, `${tag} day-before reminder time`), rm: moment(r.reminder_morning_sent_at, `${tag} morning reminder time`),
       look: str(r.studio_look, 191), shoot: str(r.shoot_type, 191), deliverables: str(r.deliverables),
       legacy: Object.keys(legacy).length ? JSON.stringify(legacy) : null,
@@ -222,19 +210,18 @@ export function importLegacy(input: unknown, opts: { dryRun: boolean; confirmRes
   }
   if (settings.studio_address) toSet.push(["studio_address", str(settings.studio_address, 255).replace(/\s+/g, " ").trim()]);
   if (settings.google_calendar_id) toSet.push(["studio_google_calendar_id", str(settings.google_calendar_id, 255).trim()]);
-  if (settings.engineer_invite_busy !== undefined) toSet.push(["studio_engineer_invite_busy", flag(settings.engineer_invite_busy) ? "1" : "0"]);
   for (const k of ["alert_emails", "manager_emails", "escalation_emails", "from_email", "from_name"]) if (!blank(settings[k])) rep.handBuilt.push({ key: k, value: str(settings[k], 300) });
   if (settings.overtime_rate_cents === undefined) warn("The file has no overtime rate; the app's default is used. Check Studio > Setup before going live.");
   if (!rooms.length) err("The file has no studios.");
 
-  rep.counts = { studios: R.length, openingHours: RU.length, blackouts: BL.length, engineers: EN.length, addons: AD.length, bookings: BO.length, charges: CH.length, events: EV.length, settings: toSet.length };
+  rep.counts = { studios: R.length, openingHours: RU.length, blackouts: BL.length, addons: AD.length, bookings: BO.length, charges: CH.length, events: EV.length, settings: toSet.length };
   if (orphans.length) rep.counts.skippedOrphanCharges = orphans.length;
   const live = bookings.filter((b) => b.status === "confirmed").length;
   if (live !== rep.upcoming) rep.counts.pastConfirmed = live - rep.upcoming;
   if (errors.length) return rep;
 
   // ---- the target must be empty ----
-  const existing = ["studio_rooms", "studio_bookings", "studio_engineers", "studio_addons", "studio_charges"].reduce((n, t) => n + (db.prepare(`SELECT COUNT(*) AS n FROM ${t}`).get() as { n: number }).n, 0);
+  const existing = ["studio_rooms", "studio_bookings", "studio_addons", "studio_charges"].reduce((n, t) => n + (db.prepare(`SELECT COUNT(*) AS n FROM ${t}`).get() as { n: number }).n, 0);
   const reset = opts.confirmReset === RESET_PHRASE;
   if (existing && !reset) { err(`This app already has studio data (${existing} records). The import only goes into an empty studio. To replace test data, take a backup, then type ${RESET_PHRASE} to confirm.`); return rep; }
   if (existing && reset) warn(`${existing} existing studio records will be erased first.`);
@@ -251,8 +238,6 @@ export function importLegacy(input: unknown, opts: { dryRun: boolean; confirmRes
     for (const r of RU) iRule.run(r.room, r.day, r.start, r.end, r.active);
     const iBl = db.prepare("INSERT INTO studio_blackouts (room_id, start_at, end_at, reason) VALUES (?,?,?,?)");
     for (const r of BL) iBl.run(r.room, r.s, r.e, r.reason);
-    const iEng = db.prepare("INSERT INTO studio_engineers (id, name, email, calendar_id, room_ids, priority, active, created_at) VALUES (?,?,?,?,?,?,?,?)");
-    for (const r of EN) iEng.run(r.id, r.name, r.email, r.cal, r.rooms, r.priority, r.active, r.created);
     const iAdd = db.prepare("INSERT INTO studio_addons (id, name, description, price_cents, active, sort_order) VALUES (?,?,?,?,?,?)");
     for (const r of AD) iAdd.run(r.id, r.name, r.description, r.price, r.active, r.sort);
     const iBook = db.prepare(`INSERT INTO studio_bookings (id, room_id, status, booking_type, start_at, end_at, engineer_id, client_name, client_email, client_phone, show_title, show_description, attendee_count, notes, amount_due_cents, deposit_cents, hold_expires_at, manage_token, balance_charge_status, balance_due_at, payment_flag, stripe_customer_id, stripe_payment_intent_id, stripe_payment_method_id, consent_at, consent_ip, consent_version, google_event_id, google_calendar_id, google_dirty, engineer_conflict_at, reminder_5d_sent_at, reminder_sent_at, reminder_morning_sent_at, studio_look, shoot_type, deliverables, legacy, created_by, created_at, updated_at) VALUES (${"?,".repeat(40)}?)`);

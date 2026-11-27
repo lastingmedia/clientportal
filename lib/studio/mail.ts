@@ -116,12 +116,6 @@ export function dailySummary(date: string, chargeIds: number[]) {
   void safe("daily summary", team(`Close-out charges for ${date}: ${dollars(total)}`, `${rows.length} close-out ${rows.length === 1 ? "charge" : "charges"} today, ${dollars(total)} in all.\n\n${out.join("\n\n")}\n\n${baseUrl() ?? ""}/studio`));
 }
 
-// An engineer's own calendar clashes with a session assigned to them. Nothing was changed automatically.
-export function engineerConflict(bookingId: number, engineerName: string, block: { start: string; end: string }) {
-  const b = booking(bookingId); if (!b) return;
-  void safe("engineer conflict", team(`Engineer conflict: ${engineerName}, ${when(b.start_at, b.end_at)}`, `${engineerName} has a calendar conflict with ${roomName(b)}, ${when(b.start_at, b.end_at)} (${b.client_name}).\nTheir calendar shows busy ${clock(block.start)} to ${clock(block.end)} on ${block.start.slice(0, 10)}.\nNothing was changed automatically. Reassign the engineer, or sort out the clash with them.\n\n${baseUrl() ?? ""}/studio`));
-}
-
 // A customer moved their own booking.
 export function rescheduled(id: number, oldStart: string, oldEnd: string) {
   const b = booking(id); if (!b) return;

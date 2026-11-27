@@ -11,15 +11,12 @@ import { addMinutes, nowLocal, studioTz } from "./time";
 // database write, so it can't fail); this module does the network part, right after the change and again on every worker tick, so a Google
 // outage never blocks a booking and a failed sync heals itself. Ported from the plugin's lifecycle hooks, with two improvements: failures are
 // retried automatically, and an event deleted by hand is recreated.
-type Engineer = { id: number; name: string; email: string };
-const engineerOf = (id: number | null) => (id ? (db.prepare("SELECT id, name, email FROM studio_engineers WHERE id = ?").get(id) as Engineer | undefined) : undefined);
 
-function eventBody(b: BookingFull, roomName: string, engineer: Engineer | undefined) {
+function eventBody(b: BookingFull, roomName: string) {
   const lines = [`Client: ${b.client_name} (${b.client_email}${b.client_phone ? `, ${b.client_phone}` : ""})`];
   if (b.show_title) lines.push(`Show: ${b.show_title}`);
   if ((b as BookingFull & { studio_look?: string }).studio_look) lines.push(`Look: ${(b as BookingFull & { studio_look?: string }).studio_look}`);
   if (b.notes) lines.push(`Notes: ${b.notes}`);
-  if (engineer) lines.push(`Engineer: ${engineer.name}`);
   lines.push(`Open in the studio app: ${baseUrl() ?? ""}/studio`);
   return {
     summary: `${roomName} — ${b.client_name}`,
@@ -28,10 +25,7 @@ function eventBody(b: BookingFull, roomName: string, engineer: Engineer | undefi
     start: { dateTime: b.start_at.replace(" ", "T"), timeZone: studioTz() },
     end: { dateTime: b.end_at.replace(" ", "T"), timeZone: studioTz() },
     extendedProperties: { private: { studio_booking_id: String(b.id) } },
-    // The engineer is invited rather than written to: the system only has free/busy access to their calendar, and an invitation is what puts the
-    // session there. "Free" lets the conflict check see their personal events exactly; "busy" keeps colleagues from booking them over a session.
-    attendees: engineer && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(engineer.email) ? [{ email: engineer.email, displayName: engineer.name }] : [],
-    transparency: google.engineerInvitesBusy() ? "opaque" : "transparent",
+    transparency: "opaque", // the session shows as busy on the studio's calendar
   };
 }
 
@@ -63,7 +57,7 @@ export async function syncBooking(id: number): Promise<{ outcome: SyncOutcome; e
     done(); return { outcome: "ok" };
   }
 
-  const body = eventBody(b, room.name, engineerOf(b.engineer_id));
+  const body = eventBody(b, room.name);
   if (b.google_event_id) {
     const cal = b.google_calendar_id || google.calendarForRoom(room);
     const r = await google.api("PATCH", `/calendars/${enc(cal)}/events/${enc(b.google_event_id)}`, body, { sendUpdates: "all" });

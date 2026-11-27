@@ -4,7 +4,6 @@ import { processDigests } from "./notify";
 import { checkStalledOnboarding } from "./onboarding";
 import { abandonStaleHolds } from "./studio/bookings";
 import { runBalanceSweep, runPendingRetries, runReminders } from "./studio/charges";
-import { runConflictCheck } from "./studio/conflicts";
 import { runDailySummary } from "./studio/closeout";
 import { runReminderSweep } from "./studio/reminders";
 import { beat } from "./studio/heartbeat";
@@ -34,7 +33,6 @@ export function startDigestWorker() {
         lastStallCheck = Date.now();
         try { checkStalledOnboarding(); } catch (e) { log.error("onboarding check failed", e); }
         if (!studioPaused()) try { abandonStaleHolds(); } catch (e) { log.error("studio housekeeping failed", e); }
-        if (!studioPaused()) runConflictCheck().catch((e) => log.error("engineer conflict check failed", e));
       }
       const paused = studioPaused(); // imported from the old plugin and not live yet: no charges, reminders, calendar writes or studio emails
       if (!paused) runCalendarSync().catch((e) => log.error("calendar sync failed", e));

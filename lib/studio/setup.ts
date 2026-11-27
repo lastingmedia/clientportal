@@ -35,7 +35,7 @@ const EMAIL = /^[^\s@<>,;]+@[^\s@<>,;]+\.[^\s@<>,;]+$/;
 // "a@x.com, b@y.com" -> clean list, or null when anything in it isn't an email address
 export const parseEmailList = (v: string): string[] | null => { const parts = v.split(/[\s,;]+/).filter(Boolean); return parts.length <= 8 && parts.every((p) => p.length <= 191 && EMAIL.test(p)) ? [...new Set(parts.map((p) => p.toLowerCase()))] : null; };
 export const emailsSetting = (key: string): string[] => parseEmailList(getSetting(key) ?? "") ?? [];
-export const getGoogleSettings = () => ({ googleCalendarId: cleanCalendarId(getSetting("studio_google_calendar_id")), engineerInviteBusy: getSetting("studio_engineer_invite_busy") !== "0" });
+export const getGoogleSettings = () => ({ googleCalendarId: cleanCalendarId(getSetting("studio_google_calendar_id")) });
 export function saveStudioSettings(patch: Record<string, unknown>): StudioSettings | Fail {
   if (patch.studioAddress !== undefined) { if (typeof patch.studioAddress !== "string" || patch.studioAddress.length > 255) return { error: "The studio address is too long", status: 400 }; setSetting("studio_address", patch.studioAddress.replace(/\s+/g, " ").trim() || null); }
   for (const [field, key, what] of [["notifyEmails", "studio_notify_emails", "studio inbox"], ["escalationEmails", "studio_escalation_emails", "escalation address"]] as const) {
@@ -55,7 +55,6 @@ export function saveStudioSettings(patch: Record<string, unknown>): StudioSettin
   }
   if (patch.consentVersion !== undefined) { if (typeof patch.consentVersion !== "string" || patch.consentVersion.length > 40) return { error: "The consent version is too long (40 characters at most)", status: 400 }; setSetting("studio_consent_version", patch.consentVersion.trim() || null); }
   if (patch.googleCalendarId !== undefined) { if (typeof patch.googleCalendarId !== "string" || patch.googleCalendarId.length > 255) return { error: "googleCalendarId is a Google Calendar ID", status: 400 }; setSetting("studio_google_calendar_id", cleanCalendarId(patch.googleCalendarId) || null); }
-  if (patch.engineerInviteBusy !== undefined) { if (typeof patch.engineerInviteBusy !== "boolean") return { error: "engineerInviteBusy must be true or false", status: 400 }; setSetting("studio_engineer_invite_busy", patch.engineerInviteBusy ? "1" : "0"); }
   for (const k of Object.keys(KEYS) as (keyof StudioSettings)[]) {
     if (patch[k] === undefined) continue;
     const n = int(patch[k], RANGE[k][0], RANGE[k][1]);
@@ -189,52 +188,3 @@ export function deleteBlackout(id: number): typeof ok | Fail {
   return db.prepare("DELETE FROM studio_blackouts WHERE id = ?").run(id).changes ? ok : { error: "not found", status: 404 };
 }
 
-// ---- engineers ----------------------------------------------------------------------------------------------------------
-export type Engineer = { id: number; name: string; email: string; calendarId: string; roomIds: number[]; priority: number; active: boolean };
-type EngRow = { id: number; name: string; email: string; calendar_id: string; room_ids: string; priority: number; active: number };
-export const parseRoomIds = (s: string): number[] => s.split(",").map((x) => Number(x.trim())).filter((n) => Number.isInteger(n) && n > 0);
-const engOf = (r: EngRow): Engineer => ({ id: r.id, name: r.name, email: r.email, calendarId: r.calendar_id, roomIds: parseRoomIds(r.room_ids), priority: r.priority, active: !!r.active });
-export const listEngineers = (): Engineer[] => (db.prepare("SELECT * FROM studio_engineers ORDER BY active DESC, priority, id").all() as EngRow[]).map(engOf);
-
-type EngInput = { name?: unknown; email?: unknown; calendarId?: unknown; roomIds?: unknown; priority?: unknown; active?: unknown };
-function cleanEngineer(b: EngInput, partial: boolean): { fields: Record<string, string | number> } | Fail {
-  const f: Record<string, string | number> = {};
-  if (b.name !== undefined || !partial) { const n = text(b.name, 120); if (!n) return { error: "Give the engineer a name", status: 400 }; f.name = n; }
-  if (b.email !== undefined) { const e = text(b.email, 254).toLowerCase(); if (e && !/^[^\s@<>",;]+@[^\s@<>",;]+\.[^\s@<>",;]+$/.test(e)) return { error: "That email address doesn't look right", status: 400 }; f.email = e; }
-  if (b.calendarId !== undefined) f.calendar_id = text(b.calendarId, 255);
-  if (b.roomIds !== undefined) {
-    if (!Array.isArray(b.roomIds) || b.roomIds.some((x) => !Number.isInteger(x))) return { error: "roomIds must be a list of studio ids", status: 400 };
-    const known = new Set((db.prepare("SELECT id FROM studio_rooms").all() as { id: number }[]).map((r) => r.id));
-    if (b.roomIds.some((x: number) => !known.has(x))) return { error: "Unknown studio in roomIds", status: 404 };
-    f.room_ids = [...new Set(b.roomIds as number[])].join(",");
-  }
-  if (b.priority !== undefined) { const n = int(b.priority, 0, 100000); if (n === null) return { error: "Priority is a whole number (lower is assigned first)", status: 400 }; f.priority = n; }
-  if (b.active !== undefined) { if (typeof b.active !== "boolean") return { error: "active must be true or false", status: 400 }; f.active = b.active ? 1 : 0; }
-  return { fields: f };
-}
-export function createEngineer(b: EngInput): { id: number } | Fail {
-  const c = cleanEngineer(b, false);
-  if ("error" in c) return c;
-  const f = c.fields;
-  const r = db.prepare("INSERT INTO studio_engineers (name, email, calendar_id, room_ids, priority, active, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)")
-    .run(f.name, f.email ?? "", f.calendar_id ?? "", f.room_ids ?? "", f.priority ?? 100, f.active ?? 1, Date.now());
-  return { id: Number(r.lastInsertRowid) };
-}
-// Deletes an engineer who has never been on a booking (a test entry, or one added by mistake). One who has is only ever deactivated, because
-// every past session names its engineer and deleting would erase that.
-export function deleteEngineer(id: number): typeof ok | Fail {
-  if (!db.prepare("SELECT 1 FROM studio_engineers WHERE id = ?").get(id)) return { error: "not found", status: 404 };
-  const n = (db.prepare("SELECT COUNT(*) AS n FROM studio_bookings WHERE engineer_id = ?").get(id) as { n: number }).n;
-  if (n > 0) return { error: `This engineer is on ${n} booking${n === 1 ? "" : "s"}, so deleting would erase who worked ${n === 1 ? "it" : "them"}. Switch them to inactive instead.`, status: 409 };
-  db.prepare("DELETE FROM studio_engineers WHERE id = ?").run(id);
-  return ok;
-}
-export function updateEngineer(id: number, b: EngInput): typeof ok | Fail {
-  if (!db.prepare("SELECT 1 FROM studio_engineers WHERE id = ?").get(id)) return { error: "not found", status: 404 };
-  const c = cleanEngineer(b, true);
-  if ("error" in c) return c;
-  const f = c.fields;
-  const cols = Object.keys(f);
-  if (cols.length) db.prepare(`UPDATE studio_engineers SET ${cols.map((k) => `${k} = ?`).join(", ")} WHERE id = ?`).run(...cols.map((k) => f[k]), id);
-  return ok;
-}

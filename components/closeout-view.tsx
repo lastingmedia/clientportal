@@ -15,7 +15,7 @@ const day = (s: string) => new Date(Number(s.slice(0, 4)), Number(s.slice(5, 7))
 // Close out one session: add overtime, add-ons or a custom line, review exactly what will be charged, then charge the card on file.
 // What is charged is what was previewed: the preview is kept on the server and "Charge card" sends only its token.
 export default function CloseoutView({ id, booking, charges, addons, overtime, blocked, sanityCents }: {
-  id: number; booking: { clientName: string; roomName: string; startAt: string; endAt: string; engineerName: string | null; showTitle: string; attendeeCount: number; notes: string; paymentFlag: string };
+  id: number; booking: { clientName: string; roomName: string; startAt: string; endAt: string; showTitle: string; attendeeCount: number; notes: string; paymentFlag: string };
   charges: Charge[]; addons: Addon[]; overtime: { rateCents: number; thresholdMinutes: number; alreadyHours: number }; blocked: string; sanityCents: number;
 }) {
   const router = useRouter();
@@ -52,7 +52,7 @@ export default function CloseoutView({ id, booking, charges, addons, overtime, b
   return (
     <div style={{ maxWidth: 560 }}>
       <h1 style={{ marginBottom: 2 }}>{booking.clientName}</h1>
-      <p className="badge" style={{ margin: "0 0 4px" }}>{booking.roomName}, {day(booking.startAt)}, {clock(booking.startAt)} to {clock(booking.endAt)}{booking.engineerName ? `, ${booking.engineerName}` : ""}</p>
+      <p className="badge" style={{ margin: "0 0 4px" }}>{booking.roomName}, {day(booking.startAt)}, {clock(booking.startAt)} to {clock(booking.endAt)}</p>
       {booking.paymentFlag && <div className="banner" style={{ borderRadius: 9, border: "1px solid rgba(245,165,36,0.35)", margin: "10px 0" }}>{booking.paymentFlag === "balance_unpaid" ? "Balance unpaid: the remaining balance for this session could not be charged. The customer has a payment link. Check with the studio manager before starting if they haven't already decided." : "A charge on this session is unpaid. The customer has a payment link."}</div>}
       {(booking.showTitle || booking.notes) && <div className="vrow" style={{ display: "block", margin: "10px 0" }}>{booking.showTitle && <strong>{booking.showTitle}</strong>}{booking.attendeeCount > 1 && <span className="badge"> ({booking.attendeeCount} attendees)</span>}{booking.notes && <p className="badge" style={{ margin: "6px 0 0", whiteSpace: "pre-wrap" }}>{booking.notes}</p>}</div>}
 

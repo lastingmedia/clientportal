@@ -15,7 +15,7 @@ export async function GET(req: Request) {
   return json(listBookingsWithPayments({ from, to, roomId: Number.isInteger(roomId) ? roomId : undefined, includeClosed: q.get("closed") === "1" }));
 }
 
-// A booking entered by the team. Claims the studio and an engineer under the write transaction, so it can't double-book.
+// A booking entered by the team. Claims the studio under the write transaction, so it can't double-book.
 export async function POST(req: Request) {
   const g = await guard(req, { write: true, admin: true });
   if ("error" in g) return g.error;

@@ -13,14 +13,13 @@ Work through this top to bottom. Each step says what to do and what you should s
 
 ## 1. Studio setup (Studio > Set up studios)
 
-- [ ] **Ready for customers?** card lists problems (red) and tips. Break something on purpose (deactivate every engineer) and watch it name the problem; fix it and it says Ready.
+- [ ] **Ready for customers?** card lists problems (red) and tips. Break something on purpose (for example make a studio not open to customers, or remove its weekly hours) and watch it name the problem; fix it and it says Ready.
 - [ ] **Payments (Stripe)** shows "Test mode: no real money moves" and three **Set** items.
 - [ ] **Google Calendar** says Not connected (see section 12 to connect).
 - [ ] **Booking rules**: change the buffer, hold, cutoff, overtime rate; save; reload; values stick. Bad values (letters, negatives) are refused.
 - [ ] **Email and links**: set a studio inbox, escalation address, reply-to, sender name, a redirect link (`https://...`), and the consent version. A non-https redirect, a bad email, or an over-long name is refused with a clear message.
 - [ ] **Studio looks**: upload a photo and a name for up to three looks. A look shows **Offered to customers** only when it has both. A non-image is refused. Remove works.
 - [ ] **Studios**: add/edit a studio (name, rates, deposit %, minimum notice, increment, open to customers, weekly hours with more than one window a day, Google calendar id).
-- [ ] **Engineers**: add/edit (name, email, calendar, studios they can run, priority, active). Deactivate one.
 - [ ] **Blackouts**: add one for all studios and one for a single studio; they grey days out on the booking page.
 - [ ] **Add-ons** (price list used at close-out and shown on the booking form): add, edit, deactivate.
 
@@ -40,8 +39,8 @@ Work through this top to bottom. Each step says what to do and what you should s
 
 ## 3. Conflicts and availability
 
-- [ ] A booked session removes its slots **plus the buffer after it**, in that studio and for that engineer.
-- [ ] With every engineer busy, the studio offers no times for that hour.
+- [ ] A booked session removes its slots **plus the buffer after it** in that studio.
+- [ ] Two studios can be booked at the same time (there is no one to share between them).
 - [ ] A held (unpaid) checkout blocks the slot for others until the hold expires.
 - [ ] Two private windows: pick the same slot in both, pay in one, then try in the other: the second is refused ("no longer available").
 - [ ] Blackouts and weekly hours are respected; minimum notice hides near-term times.
@@ -64,8 +63,8 @@ Work through this top to bottom. Each step says what to do and what you should s
 ## 6. Team: the Studio list
 
 - [ ] **Upcoming / Past 12 months / Unpaid** views, a studio filter, and "Show cancelled and abandoned".
-- [ ] **New booking** (walk-in): pick studio, time, engineer, customer; conflicts are refused with a reason.
-- [ ] **Move** and **Engineer** (only free engineers are offered).
+- [ ] **New booking** (walk-in): pick studio, time and customer; conflicts are refused with a reason.
+- [ ] **Move** a booking; times that clash are refused.
 - [ ] **Details** opens the panel: customer email/phone, show, description, attendees, look, price, card authorization (time, address, wording), private link, payments, **History** log.
 - [ ] **Re-send confirmation email** (customer only, with `.ics`; the team is not notified again).
 - [ ] **Check payment with Stripe** on a booking whose webhook was missed (stop `stripe listen`, pay, restart it, press the button).
@@ -73,9 +72,9 @@ Work through this top to bottom. Each step says what to do and what you should s
 - [ ] **Refund...** on a paid charge: a partial amount works; more than what's left is refused.
 - [ ] Google: **Put on calendar** appears when connected.
 
-## 7. Session day (engineers) and close-out
+## 7. Session day and close-out (admins)
 
-- [ ] Add the engineer as a **team member** under **People** (using the same email as on their engineer record) so they can sign in. They then see **Today's sessions** with only their own sessions; admins see all.
+- [ ] **Today's sessions** (Studio > Today's sessions) lists the day's confirmed sessions for admins. Team members who aren't admins have no studio access.
 - [ ] Shift a booking to just ended: `node scripts/dev-shift.mjs <id> -150 --yes`. Within a minute the **balance is charged** to the saved card and a receipt email is sent.
 - [ ] Open the session from Today: **close-out** lets you set the actual end time, add **overtime** (billed in full hours past the threshold), **add-ons**, and a **custom** line. **Preview** shows exactly what will be charged; **Charge card** charges only that preview.
 - [ ] A total above the sanity limit asks you to re-type it.
@@ -106,7 +105,7 @@ Work through this top to bottom. Each step says what to do and what you should s
 ## 12. Google Calendar (needs real Google credentials)
 
 - [ ] Set `GOOGLE_CLIENT_ID` / `GOOGLE_CLIENT_SECRET`, add the redirect address shown in Setup, press **Connect**.
-- [ ] A confirmed booking appears on the studio calendar with the engineer invited; moving or cancelling updates it; an event you add by hand blocks that time on the booking page; an engineer's personal conflict raises a **calendar conflict** flag and an email.
+- [ ] A confirmed booking appears on the studio calendar; moving or cancelling updates it; an event you add by hand blocks that time on the booking page.
 
 ## 13. Install as an app
 
@@ -125,7 +124,7 @@ Work through this top to bottom. Each step says what to do and what you should s
 - The marketing-site "Book Now" **popup**: point your website's buttons at `/book` instead.
 - Deleting a cancelled booking, studio photos on the studio itself, and the plugin's retainer/organization/series fields (unused in the plugin).
 - A **manager decision step** after an unpaid balance: the plugin's email mentioned it but no code existed.
-- Creating **engineer logins** from the roster: invite the engineer as a team member instead.
+- **Engineers** are gone entirely: no roster, no assignment, no invites, no engineer calendar checks. A session needs only a free studio. Only admins can close out sessions.
 - Separate **alert / manager / escalation** lists: one studio inbox plus one escalation address.
 - The **sending address**: set `MAIL_FROM` on the server (the sender *name* and reply-to are in Setup).
 - Stripe and Google **secrets**: set as server environment variables, shown read-only in Setup.

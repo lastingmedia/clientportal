@@ -6,7 +6,7 @@ import { studioRole } from "@/lib/studio/access";
 import { db } from "@/lib/db";
 import { listBookingsWithPayments } from "@/lib/studio/checkout";
 import { isConnected } from "@/lib/studio/google";
-import { listEngineers, listRooms } from "@/lib/studio/setup";
+import { listRooms } from "@/lib/studio/setup";
 import { addDays, studioTz, todayLocal } from "@/lib/studio/time";
 
 export const dynamic = "force-dynamic";
@@ -15,7 +15,7 @@ export const dynamic = "force-dynamic";
 export default async function StudioPage({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
   const user = await currentUser();
   if (!user) redirect(`/login?next=${encodeURIComponent("/studio")}`);
-  if (!user.admin) redirect(studioRole(user) === "engineer" ? "/studio/today" : "/");
+  if (!user.admin) redirect("/");
   const sp = await searchParams;
   const closed = sp.closed === "1", past = sp.when === "past", unpaid = sp.when === "unpaid";
   const today = todayLocal();
@@ -26,7 +26,7 @@ export default async function StudioPage({ searchParams }: { searchParams: Promi
     <>
       <TopBar brand="Lasting Media" />
       <div className="content"><div className="page">
-        <StudioView rooms={listRooms()} engineers={listEngineers()} clients={clients} showClosed={closed} past={past} unpaid={unpaid} timezone={studioTz()} googleConnected={isConnected()}
+        <StudioView rooms={listRooms()} clients={clients} showClosed={closed} past={past} unpaid={unpaid} timezone={studioTz()} googleConnected={isConnected()}
           bookings={listBookingsWithPayments(unpaid ? { unpaid: true } : { ...range, includeClosed: closed })} />
       </div></div>
     </>

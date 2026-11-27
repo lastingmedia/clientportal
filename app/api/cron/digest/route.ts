@@ -3,7 +3,6 @@ import { json } from "@/lib/guard";
 import { processDigests } from "@/lib/notify";
 import { checkStalledOnboarding } from "@/lib/onboarding";
 import { runBalanceSweep, runPendingRetries, runReminders } from "@/lib/studio/charges";
-import { runConflictCheck } from "@/lib/studio/conflicts";
 import { runDailySummary } from "@/lib/studio/closeout";
 import { runReminderSweep } from "@/lib/studio/reminders";
 import { beat } from "@/lib/studio/heartbeat";
@@ -23,6 +22,6 @@ export async function POST(req: Request) {
   const stalled = checkStalledOnboarding();
   if (studioPaused()) return json({ ...(await processDigests()), stalled, studioPaused: true });
   const payments = { balance: await runBalanceSweep(), retries: await runPendingRetries(), reminders: runReminders(), summary: runDailySummary() };
-  const calendar = { ...(await runCalendarSync()), conflicts: await runConflictCheck() };
+  const calendar = await runCalendarSync();
   return json({ ...(await processDigests()), stalled, payments, calendar, sessionReminders: runReminderSweep() });
 }

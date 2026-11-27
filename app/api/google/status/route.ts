@@ -8,7 +8,7 @@ export async function GET(req: Request) {
   await google.refreshBusy();
   return json({
     configured: google.isConfigured(), validClientId: google.isValidClientId(), connected: google.isConnected(), redirectUri: google.redirectUri(), lastError: google.lastError(),
-    defaultCalendarId: google.defaultCalendarId(), engineerInvitesBusy: google.engineerInvitesBusy(),
+    defaultCalendarId: google.defaultCalendarId(),
     calendars: google.watchedCalendars().map((id) => ({ id, label: google.calendarLabel(id), status: google.calendarStatus(id), error: google.calendarError(id) })),
   });
 }

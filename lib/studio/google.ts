@@ -18,7 +18,7 @@ const clientSecret = () => clean(process.env.GOOGLE_CLIENT_SECRET);
 const authUrl = () => (dev() && process.env.GOOGLE_AUTH_URL) || "https://accounts.google.com/o/oauth2/v2/auth";
 const tokenUrl = () => (dev() && process.env.GOOGLE_TOKEN_URL) || "https://oauth2.googleapis.com/token";
 const apiBase = () => ((dev() && process.env.GOOGLE_API_BASE) || "https://www.googleapis.com/calendar/v3").replace(/\/$/, "");
-// calendar.events writes the studio's events; calendar.freebusy reads engineers' shared free/busy (and the studios') without event details
+// calendar.events writes the studio's events; calendar.freebusy reads the studios' free/busy without event details
 const SCOPE = "https://www.googleapis.com/auth/calendar.events https://www.googleapis.com/auth/calendar.freebusy";
 export const BUSY_HORIZON_DAYS = 60;
 const busyTtlMs = () => ((dev() && Number(process.env.STUDIO_BUSY_TTL_SECONDS)) || 300) * 1000;
@@ -113,15 +113,13 @@ export async function api(method: "GET" | "POST" | "PATCH" | "DELETE", path: str
 
 // ---- which calendar is whose -------------------------------------------------------------------------------------------------
 export const defaultCalendarId = () => clean(getSetting("studio_google_calendar_id")) || "primary";
-export const engineerInvitesBusy = () => getSetting("studio_engineer_invite_busy") !== "0";
 // A studio's own calendar, falling back to the default one. Stored on the booking at creation, so its event can still be updated or deleted if the studio's calendar later changes.
 export const calendarForRoom = (room: { google_calendar_id?: string | null } | undefined) => clean(room?.google_calendar_id) || defaultCalendarId();
 
-// Every calendar availability depends on: each active studio's calendar plus each active engineer's shared free/busy calendar.
+// Every calendar availability depends on: each active studio's calendar.
 export function watchedCalendars(): string[] {
   const ids: string[] = [];
   for (const r of db.prepare("SELECT google_calendar_id FROM studio_rooms WHERE active = 1").all() as { google_calendar_id: string }[]) ids.push(calendarForRoom(r));
-  for (const e of db.prepare("SELECT calendar_id FROM studio_engineers WHERE active = 1").all() as { calendar_id: string }[]) if (clean(e.calendar_id)) ids.push(clean(e.calendar_id));
   return [...new Set(ids.filter(Boolean))];
 }
 // A human name for a calendar ("Studio C calendar"): Google's IDs mean nothing to staff.
@@ -130,8 +128,7 @@ export function calendarLabel(id: string): string {
   if (!c || c === "primary" || c === defaultCalendarId()) return "the main Google calendar";
   const room = (db.prepare("SELECT name FROM studio_rooms WHERE google_calendar_id = ?").get(c) as { name: string } | undefined);
   if (room) return `${room.name} calendar`;
-  const eng = (db.prepare("SELECT name FROM studio_engineers WHERE calendar_id = ?").get(c) as { name: string } | undefined);
-  return eng ? `${eng.name} (engineer)` : c;
+  return c;
 }
 
 // ---- free/busy: refreshed over the network, read synchronously ---------------------------------------------------------------
@@ -160,7 +157,7 @@ async function doRefresh(force: boolean) {
   const query = (chunk: string[]) => api("POST", "/freeBusy", { timeMin, timeMax, items: chunk.map((id) => ({ id })) });
   const results = new Map<string, Res>();
   // freeBusy takes up to 50 calendars a call. Google rejects the WHOLE call when one ID is invalid, so a rejected batch is retried one by one:
-  // one bad engineer calendar must never block every studio.
+  // one bad calendar must never block every studio.
   for (let i = 0; i < stale.length; i += 50) {
     const chunk = stale.slice(i, i + 50), r = await query(chunk);
     if (!r.ok && chunk.length > 1 && r.error.status === 400) for (const id of chunk) results.set(id, await query([id]));

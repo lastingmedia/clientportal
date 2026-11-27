@@ -17,9 +17,8 @@ Do this in order. Nothing here deletes anything on the WordPress site, and the n
 8. **Export again** (step 3) so the file is current, **erase the rehearsal and import** (step 6). Compare counts and the payments total with the old site one more time.
 9. **Point Stripe at the new app.** In the Stripe dashboard add the endpoint `https://<your-app>/api/stripe/webhook` (events: `payment_intent.succeeded`, `payment_intent.payment_failed`, `charge.refunded`) and put its signing secret in `STRIPE_WEBHOOK_SECRET`. Set `STRIPE_SECRET_KEY` and `STRIPE_PUBLISHABLE_KEY` to the **same Stripe account** the plugin used (customers and saved cards only exist there). Disable the old plugin's webhook endpoint once the new one shows deliveries succeeding.
 10. **Finish setup in Studio > Setup:**
-    - Google Calendar: set `GOOGLE_CLIENT_ID` / `GOOGLE_CLIENT_SECRET`, add the redirect URI `https://<your-app>/api/google/oauth-callback`, press Connect. Studio and engineer calendar ids were imported.
+    - Google Calendar: set `GOOGLE_CLIENT_ID` / `GOOGLE_CLIENT_SECRET`, add the redirect URI `https://<your-app>/api/google/oauth-callback`, press Connect. Each studio's calendar id was imported.
     - Check the overtime rate (it came from the plugin's settings) and the studio address.
-    - Engineers: each engineer's email must match the email they sign in with, or they will not see their own sessions. Invite engineers who need an account.
     - The old plugin's alert/manager/escalation addresses and "from" name are **not** imported; the new app emails studio admins directly. Set the sender through the SMTP settings.
 11. **Look at the unpaid list, then go live.** The import report lists charges that were unpaid or in flight; those will resume customer reminders once live. Decide first whether any should be settled or voided by hand. Then Studio > Import > **Go live** (admins only). Charges, reminders, the calendar sync and customer booking start immediately.
 12. **Make old links keep working.** Customers' old emails link to the WordPress site. Copy `tools/wordpress-export/lmb-redirect.php` to `wp-content/mu-plugins/` (must-use, so it works with the booking plugin off). It sends `?lmb_token=...` links to the customer's private page here and `?lmb_ics=...` to the calendar file. Set `LMB_PORTAL_URL` if your app's address is not `https://review.lastingmedia.com`.
@@ -29,7 +28,7 @@ Do this in order. Nothing here deletes anything on the WordPress site, and the n
 
 - Make one real booking on a studio with a small test amount (or a Stripe **test** key on a staging copy first). Confirm: the confirmation email, the Google Calendar event, the card saved, the receipt.
 - Open one imported upcoming booking from its old email link (through the redirect) and download its calendar file.
-- The next morning check that no customer got a duplicate reminder (reminder timestamps are imported, so they should not) and that Today shows the right sessions and engineers.
+- The next morning check that no customer got a duplicate reminder (reminder timestamps are imported, so they should not) and that Today shows the right sessions.
 - Watch Stripe's webhook delivery page for failures for 24 hours.
 
 ## Retire the plugin
@@ -38,6 +37,7 @@ When a week has gone by without surprises: deactivate the booking plugin (data a
 
 ## What is not carried over
 
+- **Engineers.** This app has no engineers, so the old plugin's engineer roster and who was assigned to each session are not imported (the importer notes how many it skipped). Sessions no longer need one.
 - Studio photos (path on the old site only), retainer self-service, the plugin's "studio looks" choice on the public form, the unpaid-balance manager-decision flow, per-setting reply-to. Look, shoot type and deliverables on past bookings **are** kept and shown read-only.
 - Passwords and Stripe/Google secrets (never exported). Past customers do not get portal accounts automatically; an account is created on their next paid booking, and imported customers are never added to marketing (opt-in only).
 - Notification email lists (see step 10).

@@ -8,7 +8,7 @@ import { addDays, normDate, todayLocal } from "@/lib/studio/time";
 export const dynamic = "force-dynamic";
 const WINDOW_DAYS = 21;
 
-// Open times a customer may book: only studios open to the public, inside their weekly hours, past minimum notice, with a free engineer.
+// Open times a customer may book: only studios open to the public, inside their weekly hours, past minimum notice.
 export async function GET(req: Request) {
   const ip = clientIp(req);
   if (ip && limited(`book-slots:${ip}`, 180, 60_000)) return json({ error: "Too many requests. Please wait a moment." }, 429);
@@ -21,7 +21,7 @@ export async function GET(req: Request) {
   if (!from || !to) return json({ error: "Dates look like 2026-12-31" }, 400);
   const hours = Number(q.get("duration"));
   const duration = Number.isInteger(hours) && hours >= MIN_HOURS && hours <= MAX_HOURS ? hours : MIN_HOURS;
-  await refreshBusy(); // outside events on the studio and engineer calendars block times
+  await refreshBusy(); // outside events on the studio's calendar block times
   const args = { audience: "public" as const, durationMinutes: duration * 60 };
   const slots = getSlots(room.id, from, to < addDays(from, 31) ? to : addDays(from, 31), args);
   // an empty range says when the next opening is, so an empty month never reads as "booked out for good"

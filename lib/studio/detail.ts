@@ -10,7 +10,7 @@ export type BookingDetail = {
 };
 
 const LABELS: Record<string, string> = {
-  booking_created: "Booking created", walkin_created: "Booked by the team", booking_confirmed: "Confirmed", booking_cancelled: "Cancelled", booking_rescheduled: "Moved", engineer_reassigned: "Engineer changed",
+  booking_created: "Booking created", walkin_created: "Booked by the team", booking_confirmed: "Confirmed", booking_cancelled: "Cancelled", booking_rescheduled: "Moved",
   charge_created: "Charge created", charge_succeeded: "Payment received", charge_failed: "Payment failed", charge_reminder_sent: "Payment reminder sent", charge_escalated: "Escalated to the team", charge_voided: "Charge voided",
   charge_refunded: "Refunded", payment_link_resent: "Payment link re-sent", payment_verified: "Payment checked with Stripe", paid_after_hold_conflict: "Paid after the hold ran out; refunded", legacy_orphan_charge: "Charge from the old system (booking deleted)",
   closeout_charged: "Session closed out", google_synced: "Calendar updated", studio_paused: "Studio paused", studio_live: "Studio went live",

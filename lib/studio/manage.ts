@@ -87,7 +87,7 @@ export function customerReschedule(token: unknown, startRaw: unknown): { startAt
   if (bad || !b) return bad!;
   const cutoff = getStudioSettings().cancellationCutoffHours;
   if (hoursUntil(b) < cutoff) return { error: `Rescheduling needs at least ${cutoff} hours' notice. Please contact us.`, status: 409, reason: "reschedule_too_late" };
-  const r = rescheduleBooking(b.id, startRaw, "customer", "public"); // re-checks the studio and an engineer under the write transaction, and moves the pending balance charge with it
+  const r = rescheduleBooking(b.id, startRaw, "customer", "public"); // re-checks the studio under the write transaction, and moves the pending balance charge with it
   if ("error" in r) return { error: r.status === 409 && r.reason ? (REASON_TEXT[r.reason] ?? r.error) + " Please pick another." : r.error, status: r.status, reason: r.reason };
   const after = loadBookingByToken(token as string)!;
   mail.rescheduled(b.id, b.start_at, b.end_at);

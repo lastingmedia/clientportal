@@ -165,13 +165,13 @@ export const RESULT_MESSAGE: Record<string, { ok: boolean; text: string }> = {
 };
 
 // ---- the day's sessions, and the daily summary --------------------------------------------------------------------------------
-export type SessionRow = { id: number; startAt: string; endAt: string; clientName: string; roomName: string; engineerName: string | null; paymentFlag: string; extraCents: number; showTitle: string };
-export function sessionsOn(date: string, engineerId: number | null): SessionRow[] {
+export type SessionRow = { id: number; startAt: string; endAt: string; clientName: string; roomName: string; paymentFlag: string; extraCents: number; showTitle: string };
+export function sessionsOn(date: string): SessionRow[] {
   const rows = db.prepare(
-    `SELECT b.id, b.start_at AS startAt, b.end_at AS endAt, b.client_name AS clientName, r.name AS roomName, e.name AS engineerName, b.payment_flag AS paymentFlag, b.show_title AS showTitle
-     FROM studio_bookings b JOIN studio_rooms r ON r.id = b.room_id LEFT JOIN studio_engineers e ON e.id = b.engineer_id
-     WHERE b.status = 'confirmed' AND b.start_at >= ? AND b.start_at < ? ${engineerId === null ? "" : "AND b.engineer_id = ?"} ORDER BY b.start_at`,
-  ).all(...[`${date} 00:00:00`, `${addDays(date, 1)} 00:00:00`, ...(engineerId === null ? [] : [engineerId])]) as Omit<SessionRow, "extraCents">[];
+    `SELECT b.id, b.start_at AS startAt, b.end_at AS endAt, b.client_name AS clientName, r.name AS roomName, b.payment_flag AS paymentFlag, b.show_title AS showTitle
+     FROM studio_bookings b JOIN studio_rooms r ON r.id = b.room_id
+     WHERE b.status = 'confirmed' AND b.start_at >= ? AND b.start_at < ? ORDER BY b.start_at`,
+  ).all(`${date} 00:00:00`, `${addDays(date, 1)} 00:00:00`) as Omit<SessionRow, "extraCents">[];
   return rows.map((r) => ({ ...r, extraCents: extraChargedCents(r.id) }));
 }
 export const extraChargedCents = (bookingId: number): number =>

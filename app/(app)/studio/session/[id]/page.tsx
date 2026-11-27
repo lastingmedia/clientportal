@@ -26,7 +26,7 @@ export default async function SessionPage({ params }: { params: Promise<{ id: st
       <TopBar><Link href={`/studio/today?date=${b.start_at.slice(0, 10)}`}>Sessions</Link><span className="sep">/</span><span className="cur">{b.client_name}</span></TopBar>
       <div className="content"><div className="page">
         <CloseoutView
-          id={b.id} booking={{ clientName: v.clientName, roomName: v.roomName, startAt: v.startAt, endAt: v.endAt, engineerName: v.engineerName, showTitle: v.showTitle, attendeeCount: v.attendeeCount, notes: b.notes, paymentFlag: v.paymentFlag }}
+          id={b.id} booking={{ clientName: v.clientName, roomName: v.roomName, startAt: v.startAt, endAt: v.endAt, showTitle: v.showTitle, attendeeCount: v.attendeeCount, notes: b.notes, paymentFlag: v.paymentFlag }}
           charges={chargesFor(b.id).map((c) => ({ id: c.id, type: c.charge_type, description: describe(c), amountCents: c.amount_cents, status: c.status, createdBy: c.created_by }))}
           addons={listAddons(true)} overtime={{ rateCents: s.overtimeRateCents, thresholdMinutes: s.overtimeThresholdMinutes, alreadyHours: overtimeHoursAlreadyCharged(b.id) }}
           blocked={reason} sanityCents={s.closeoutSanityCents} />

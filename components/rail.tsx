@@ -7,7 +7,7 @@ import Bell from "./bell";
 import Menu from "./menu";
 
 // The slim dark navigation rail down the left edge (as in Frame.io).
-export default function Rail({ email, owner, role, initial, avatarUrl, services, studio }: { email: string; owner: boolean; role: string; initial: string; avatarUrl?: string | null; services: string[]; studio: "admin" | "engineer" | null }) {
+export default function Rail({ email, owner, role, initial, avatarUrl, services, studio }: { email: string; owner: boolean; role: string; initial: string; avatarUrl?: string | null; services: string[]; studio: "admin" | null }) {
   const path = usePathname();
   const review = services.includes("review"); // the team always has it
   const item = (href: string, icon: IconName, label: string, active: boolean) => (
@@ -24,7 +24,6 @@ export default function Rail({ email, owner, role, initial, avatarUrl, services,
         {review && item("/search", "search", "Search", path.startsWith("/search"))}
         <Bell />
         {studio === "admin" && item("/studio", "list", "Studio bookings", path.startsWith("/studio"))}
-        {studio === "engineer" && item("/studio/today", "list", "Today's sessions", path.startsWith("/studio"))}
         {owner && item("/settings/people", "users", "Team & clients", path.startsWith("/settings/people"))}
       </div>
       <div className="rail-bottom">

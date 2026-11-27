@@ -3,7 +3,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import type { BookingView } from "@/lib/studio/bookings";
-import type { Engineer, Room } from "@/lib/studio/setup";
+import type { Room } from "@/lib/studio/setup";
 import { amountFor, dollars } from "@/lib/studio/pricing";
 import { addMinutes } from "@/lib/studio/time";
 import BookingDetailPanel from "./studio-booking-detail";
@@ -16,8 +16,8 @@ const DURATIONS = Array.from({ length: 24 }, (_, i) => (i + 1) * 30);
 const STATUS: Record<string, { label: string; cls: string }> = { confirmed: { label: "Confirmed", cls: "s-approved" }, pending: { label: "Holding", cls: "s-in_review" }, cancelled: { label: "Cancelled", cls: "s-on_hold" }, abandoned: { label: "Abandoned", cls: "s-on_hold" } };
 const rates = (r: Room) => ({ hourly_rate_cents: r.hourlyRateCents, half_day_rate_cents: r.halfDayRateCents, full_day_rate_cents: r.fullDayRateCents });
 
-// The studio calendar for the team: upcoming bookings, a form to add one, and the actions on each (move, change engineer, cancel).
-export default function StudioView({ rooms, engineers, bookings, clients, showClosed, past = false, unpaid = false, timezone, googleConnected }: { rooms: Room[]; engineers: Engineer[]; bookings: BookingView[]; clients: { id: string; name: string }[]; showClosed: boolean; past?: boolean; unpaid?: boolean; timezone: string; googleConnected: boolean }) {
+// The studio calendar for the team: upcoming bookings, a form to add one, and the actions on each (move, details, cancel).
+export default function StudioView({ rooms, bookings, clients, showClosed, past = false, unpaid = false, timezone, googleConnected }: { rooms: Room[]; bookings: BookingView[]; clients: { id: string; name: string }[]; showClosed: boolean; past?: boolean; unpaid?: boolean; timezone: string; googleConnected: boolean }) {
   const router = useRouter();
   const activeRooms = rooms.filter((r) => r.active);
   const [roomFilter, setRoomFilter] = useState(0);
@@ -25,9 +25,8 @@ export default function StudioView({ rooms, engineers, bookings, clients, showCl
   const [msg, setMsg] = useState("");
   const [err, setErr] = useState("");
   const [busy, setBusy] = useState(false);
-  const [open, setOpen] = useState<{ id: number; what: "move" | "engineer" | "details"; cancel?: boolean } | null>(null);
+  const [open, setOpen] = useState<{ id: number; what: "move" | "details"; cancel?: boolean } | null>(null);
   const [move, setMove] = useState("");
-  const [free, setFree] = useState<number[]>([]);
 
   async function call(url: string, method: string, body: object): Promise<{ ok: boolean; data: Record<string, unknown> }> {
     setBusy(true); setErr(""); setMsg("");
@@ -42,13 +41,8 @@ export default function StudioView({ rooms, engineers, bookings, clients, showCl
   const shown = bookings.filter((b) => !roomFilter || b.roomId === roomFilter);
   const days = [...new Set(shown.map((b) => b.startAt.slice(0, 10)))].sort((a, b) => (past || unpaid ? b.localeCompare(a) : a.localeCompare(b))); // past and unpaid: newest first
   const go = (v: string, c: boolean) => router.push(`/studio${v !== "upcoming" || c ? "?" : ""}${[v === "past" ? "when=past" : v === "unpaid" ? "when=unpaid" : "", c && v !== "unpaid" ? "closed=1" : ""].filter(Boolean).join("&")}`);
-  const noSetup = activeRooms.length === 0 || engineers.filter((e) => e.active).length === 0;
+  const noSetup = activeRooms.length === 0;
 
-  async function openEngineer(id: number) {
-    setOpen({ id, what: "engineer" }); setFree([]);
-    const r = await fetch(`/api/studio/bookings/${id}`); const d = await r.json().catch(() => ({}));
-    setFree(Array.isArray(d.freeEngineerIds) ? d.freeEngineerIds : []);
-  }
 
   return (
     <>
@@ -60,8 +54,8 @@ export default function StudioView({ rooms, engineers, bookings, clients, showCl
         <button className="primary btn-ico" disabled={noSetup} onClick={() => setAdding((v) => !v)}><Icon name="plus" size={16} />New booking</button>
       </div>
 
-      {noSetup && <div className="banner" style={{ borderRadius: 9, border: "1px solid rgba(245,165,36,0.35)", margin: "0 0 18px" }}>To take bookings you need at least one active studio (with weekly hours) and one active engineer. <Link href="/studio/setup">Set them up</Link></div>}
-      {adding && !noSetup && <NewBooking rooms={activeRooms} engineers={engineers.filter((e) => e.active)} clients={clients} onDone={(note) => { setAdding(false); setMsg(note); router.refresh(); }} />}
+      {noSetup && <div className="banner" style={{ borderRadius: 9, border: "1px solid rgba(245,165,36,0.35)", margin: "0 0 18px" }}>To take bookings you need at least one active studio (with weekly hours). <Link href="/studio/setup">Set them up</Link></div>}
+      {adding && !noSetup && <NewBooking rooms={activeRooms} clients={clients} onDone={(note) => { setAdding(false); setMsg(note); router.refresh(); }} />}
 
       <div style={{ display: "flex", gap: 12, alignItems: "center", flexWrap: "wrap", margin: "0 0 14px" }}>
         <select aria-label="Studio" value={roomFilter} onChange={(e) => setRoomFilter(Number(e.target.value))}>
@@ -95,16 +89,13 @@ export default function StudioView({ rooms, engineers, bookings, clients, showCl
                     <span className="badge">{b.clientName}{b.showTitle ? `, ${b.showTitle}` : ""}</span>
                     <span className={`status-pill ${st.cls}`}>{st.label}</span>
                     <span style={{ flex: 1 }} />
-                    <span className="badge">{b.engineerName ? `Engineer: ${b.engineerName}` : "No engineer"}</span>
                     <span className="badge">{b.type === "walkin" ? `${dollars(b.amountDueCents)}, paid outside` : `${dollars(b.amountDueCents)}, paid ${dollars(b.paidCents ?? 0)}${b.refundedCents ? `, refunded ${dollars(b.refundedCents)}` : ""}`}</span>
-                    {b.engineerConflict && <span className="status-pill s-in_review" title="The engineer's own Google calendar has something that clashes with this session">Engineer calendar conflict</span>}
                     {googleConnected && b.status === "confirmed" && (b.onCalendar ? <span className="badge" title="This booking has an event on the studio's Google calendar">On Google Calendar</span> : <button disabled={busy} onClick={async () => { const r = await call(`/api/studio/bookings/${b.id}`, "PATCH", { action: "push_calendar" }); if (r.ok) setMsg("Put on the calendar."); }}>Put on calendar</button>)}
                     {b.paymentFlag && <span className="status-pill s-in_review">{b.paymentFlag === "balance_unpaid" ? "Balance unpaid" : "Charge unpaid"}</span>}
                     <button disabled={busy} onClick={() => setOpen({ id: b.id, what: "details" })}>Details</button>
                     {b.status === "confirmed" && (
                       <>
                         <button disabled={busy} onClick={() => { setOpen({ id: b.id, what: "move" }); setMove(b.startAt.slice(0, 16).replace(" ", "T")); }}>Move</button>
-                        <button disabled={busy} onClick={() => openEngineer(b.id)}>Engineer</button>
                       </>
                     )}
                     {live && <button className="danger" disabled={busy} onClick={() => setOpen({ id: b.id, what: "details", cancel: true })}>Cancel</button>}
@@ -119,14 +110,6 @@ export default function StudioView({ rooms, engineers, bookings, clients, showCl
                       <button type="button" onClick={() => setOpen(null)}>Close</button>
                     </form>
                   )}
-                  {open?.id === b.id && open.what === "engineer" && (
-                    <div style={{ display: "flex", gap: 8, marginTop: 10, alignItems: "center", flexWrap: "wrap" }}>
-                      <span className="badge">Free for this session:</span>
-                      {engineers.filter((e) => e.active && free.includes(e.id)).map((e) => <button key={e.id} disabled={busy} className={e.id === b.engineerId ? "primary" : ""} onClick={async () => { const r = await call(`/api/studio/bookings/${b.id}`, "PATCH", { action: "reassign", engineerId: e.id }); if (r.ok) { setOpen(null); setMsg(`Assigned ${e.name}.`); } }}>{e.name}</button>)}
-                      {free.length === 0 && <span className="badge">checking…</span>}
-                      <button onClick={() => setOpen(null)}>Close</button>
-                    </div>
-                  )}
                 </div>
               );
             })}
@@ -137,9 +120,9 @@ export default function StudioView({ rooms, engineers, bookings, clients, showCl
   );
 }
 
-function NewBooking({ rooms, engineers, clients, onDone }: { rooms: Room[]; engineers: Engineer[]; clients: { id: string; name: string }[]; onDone: (note: string) => void }) {
+function NewBooking({ rooms, clients, onDone }: { rooms: Room[]; clients: { id: string; name: string }[]; onDone: (note: string) => void }) {
   const today = new Date(); const iso = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
-  const [f, setF] = useState({ roomId: rooms[0].id, date: iso(today), time: "10:00", minutes: 120, engineerId: 0, clientId: "", clientName: "", clientEmail: "", clientPhone: "", showTitle: "", notes: "" });
+  const [f, setF] = useState({ roomId: rooms[0].id, date: iso(today), time: "10:00", minutes: 120, clientId: "", clientName: "", clientEmail: "", clientPhone: "", showTitle: "", notes: "" });
   const [times, setTimes] = useState<string[] | null>(null);
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState("");
@@ -155,11 +138,11 @@ function NewBooking({ rooms, engineers, clients, onDone }: { rooms: Room[]; engi
 
   async function submit(e: React.FormEvent) {
     e.preventDefault(); setBusy(true); setErr("");
-    const r = await fetch("/api/studio/bookings", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ roomId: f.roomId, startAt: start, endAt: addMinutes(start, f.minutes), engineerId: f.engineerId || undefined, clientId: f.clientId || undefined, clientName: f.clientName, clientEmail: f.clientEmail, clientPhone: f.clientPhone, showTitle: f.showTitle, notes: f.notes }) });
+    const r = await fetch("/api/studio/bookings", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ roomId: f.roomId, startAt: start, endAt: addMinutes(start, f.minutes), clientId: f.clientId || undefined, clientName: f.clientName, clientEmail: f.clientEmail, clientPhone: f.clientPhone, showTitle: f.showTitle, notes: f.notes }) });
     const d = await r.json().catch(() => ({}));
     setBusy(false);
     if (!r.ok) { setErr(d.error ?? "Something went wrong"); return; }
-    onDone(`Booked ${d.roomName} for ${d.clientName}${d.engineerName ? ` with ${d.engineerName}` : ""}.`);
+    onDone(`Booked ${d.roomName} for ${d.clientName}.`);
   }
 
   return (
@@ -170,7 +153,6 @@ function NewBooking({ rooms, engineers, clients, onDone }: { rooms: Room[]; engi
         <label className="field"><span>Date</span><input type="date" value={f.date} onChange={(e) => set("date", e.target.value)} required /></label>
         <label className="field"><span>Start</span><input type="time" step={900} value={f.time} onChange={(e) => set("time", e.target.value)} required /></label>
         <label className="field"><span>Length</span><select value={f.minutes} onChange={(e) => set("minutes", Number(e.target.value))}>{DURATIONS.map((m) => <option key={m} value={m}>{hours(m)}</option>)}</select></label>
-        <label className="field"><span>Engineer</span><select value={f.engineerId} onChange={(e) => set("engineerId", Number(e.target.value))}><option value={0}>Assign automatically</option>{engineers.map((en) => <option key={en.id} value={en.id}>{en.name}</option>)}</select></label>
       </div>
       <div style={{ margin: "10px 0", display: "flex", gap: 6, flexWrap: "wrap", alignItems: "center" }}>
         <span className="badge">Open starts that day:</span>
