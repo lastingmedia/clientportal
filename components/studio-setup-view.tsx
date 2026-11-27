@@ -202,7 +202,7 @@ function EngineerCard({ engineer, rooms }: { engineer?: Engineer; rooms: Room[] 
           <span className="badge">{f.roomIds.length === 0 ? "(none ticked = every studio)" : ""}</span>
         </div>
       )}
-      <div style={{ display: "flex", gap: 10, alignItems: "center" }}><button className="primary" disabled={busy || !f.name.trim()}>{engineer ? "Save" : "Add engineer"}</button><Msg err={err} note={note} /></div>
+      <div style={{ display: "flex", gap: 10, alignItems: "center" }}><button className="primary" disabled={busy || !f.name.trim()}>{engineer ? "Save" : "Add engineer"}</button>{engineer && <button type="button" className="danger" disabled={busy} onClick={() => { if (confirm(`Delete ${engineer.name}? This cannot be undone. If they have been on any booking, deleting is not allowed and you should switch them to inactive instead.`)) run(() => api(`/api/studio/engineers/${engineer.id}`, "DELETE"), "Deleted"); }}>Delete</button>}<Msg err={err} note={note} /></div>
     </form>
   );
 }

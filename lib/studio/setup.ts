@@ -220,6 +220,15 @@ export function createEngineer(b: EngInput): { id: number } | Fail {
     .run(f.name, f.email ?? "", f.calendar_id ?? "", f.room_ids ?? "", f.priority ?? 100, f.active ?? 1, Date.now());
   return { id: Number(r.lastInsertRowid) };
 }
+// Deletes an engineer who has never been on a booking (a test entry, or one added by mistake). One who has is only ever deactivated, because
+// every past session names its engineer and deleting would erase that.
+export function deleteEngineer(id: number): typeof ok | Fail {
+  if (!db.prepare("SELECT 1 FROM studio_engineers WHERE id = ?").get(id)) return { error: "not found", status: 404 };
+  const n = (db.prepare("SELECT COUNT(*) AS n FROM studio_bookings WHERE engineer_id = ?").get(id) as { n: number }).n;
+  if (n > 0) return { error: `This engineer is on ${n} booking${n === 1 ? "" : "s"}, so deleting would erase who worked ${n === 1 ? "it" : "them"}. Switch them to inactive instead.`, status: 409 };
+  db.prepare("DELETE FROM studio_engineers WHERE id = ?").run(id);
+  return ok;
+}
 export function updateEngineer(id: number, b: EngInput): typeof ok | Fail {
   if (!db.prepare("SELECT 1 FROM studio_engineers WHERE id = ?").get(id)) return { error: "not found", status: 404 };
   const c = cleanEngineer(b, true);
