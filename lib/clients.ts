@@ -94,7 +94,8 @@ export function deleteClient(id: string): { ok: true } | { error: string; status
   const c = db.prepare("SELECT internal FROM clients WHERE id = ?").get(id) as { internal: number } | undefined;
   if (!c) return { error: "not found", status: 404 };
   if (c.internal) return { error: "The internal client can't be deleted", status: 400 };
-  if (db.prepare("SELECT 1 FROM projects WHERE client_id = ?").get(id)) return { error: "Move or delete this client's projects first", status: 409 };
+  const n = (db.prepare("SELECT COUNT(*) AS n FROM projects WHERE client_id = ?").get(id) as { n: number }).n;
+  if (n > 0) return { error: `This client still has ${n} project${n === 1 ? "" : "s"}. Delete ${n === 1 ? "it" : "them"} (or move ${n === 1 ? "it" : "them"} to another client) first, then delete the client.`, status: 409 };
   const sid = db.prepare("SELECT id FROM shares WHERE scope_type = 'client' AND scope_id = ?").get(id) as { id: string } | undefined;
   if (sid) db.prepare("DELETE FROM shares WHERE id = ?").run(sid.id);
   const logo = (db.prepare("SELECT logo FROM clients WHERE id = ?").get(id) as { logo: string | null }).logo;

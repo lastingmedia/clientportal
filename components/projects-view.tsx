@@ -74,6 +74,10 @@ export default function ProjectsView({ projects, clients, filter, sort, view, ow
             { label: "New project", icon: "plus", onSelect: () => setDialog({ kind: "project", clientId: c.id }) },
             ...(!c.internal ? [{ label: "Manage people", icon: "users" as const, onSelect: () => router.push(`/client/${c.id}#people`) }] : []),
             ...(!c.internal ? [{ divider: true as const }, { label: c.archived ? "Unarchive client" : "Archive client", icon: c.archived ? ("restore" as const) : ("archive" as const), onSelect: async () => { await call(`/api/clients/${c.id}`, "PATCH", { archived: !c.archived }); router.refresh(); } }] : []),
+            ...(!c.internal && c.archived ? [{ label: "Delete client…", icon: "trash" as const, danger: true, onSelect: async () => {
+              if (!confirm(`Delete ${c.name} permanently?\n\nThe client is removed and its people lose access to it. Their accounts stay. This can't be undone.`)) return;
+              try { await call(`/api/clients/${c.id}`, "DELETE", {}); router.refresh(); } catch (e) { alert((e as Error).message); }
+            } }] : []),
           ]} />)}
           <button className="new-card" onClick={() => setDialog({ kind: "client" })}><span className="plus"><Icon name="plus" size={22} /></span>New Client</button>
         </div>
