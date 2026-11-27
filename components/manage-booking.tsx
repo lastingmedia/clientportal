@@ -82,6 +82,18 @@ export default function ManageBooking({ token, view }: { token: string; view: Ma
             <div style={card}>
               <p style={{ margin: "0 0 4px" }}>Total {dollars(view.totalCents)}. Paid {dollars(view.paidCents)}{view.refundedCents > 0 ? `, refunded ${dollars(view.refundedCents)}` : ""}.</p>
               {view.balanceDueAt && <p className="badge" style={{ margin: 0 }}>The remaining {dollars(view.balanceCents)} is charged to your card when your session ends.</p>}
+              {view.payments.length > 0 && (
+                <ul style={{ listStyle: "none", padding: 0, margin: "10px 0 6px", display: "grid", gap: 6, fontSize: 14 }} aria-label="Payments">
+                  {view.payments.map((p, i) => (
+                    <li key={i} style={{ display: "flex", gap: 10, flexWrap: "wrap", alignItems: "center" }}>
+                      <span className={`status-pill ${p.status === "paid" ? "s-approved" : p.status === "unpaid" ? "s-in_review" : "s-on_hold"}`}>{p.status === "paid" ? "Paid" : p.status === "unpaid" ? "Unpaid" : "Processing"}</span>
+                      <span>{p.label}</span><strong>{dollars(p.amountCents)}</strong>
+                      {p.refundedCents > 0 && <span className="badge">refunded {dollars(p.refundedCents)}</span>}
+                      {p.payUrl && <a className="btn-like primary" href={p.payUrl} target="_blank" rel="noopener noreferrer">Pay now</a>}
+                    </li>
+                  ))}
+                </ul>
+              )}
               {view.paymentNeeded && <p className="err" style={{ margin: "8px 0 0" }}>A payment on this booking couldn&apos;t be collected. Please check your email for a payment link.</p>}
             </div>
           )}

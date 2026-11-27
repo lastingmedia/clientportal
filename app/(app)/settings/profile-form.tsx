@@ -3,11 +3,12 @@ import { useRouter } from "next/navigation";
 import { useRef, useState } from "react";
 import Avatar from "@/components/avatar";
 
-export default function ProfileForm({ email, name: initialName, avatarUrl }: { email: string; name: string; avatarUrl: string | null }) {
+export default function ProfileForm({ email, name: initialName, phone: initialPhone = "", avatarUrl }: { email: string; name: string; phone?: string; avatarUrl: string | null }) {
   const router = useRouter();
   const pick = useRef<HTMLInputElement>(null);
   const [url, setUrl] = useState(avatarUrl);
   const [name, setName] = useState(initialName);
+  const [phone, setPhone] = useState(initialPhone);
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
 
@@ -36,6 +37,15 @@ export default function ProfileForm({ email, name: initialName, avatarUrl }: { e
     if (r.ok) { setMsg({ ok: true, text: "Name saved" }); router.refresh(); } else setMsg({ ok: false, text: "Could not save your name" });
   }
 
+  async function savePhone(e: React.FormEvent) {
+    e.preventDefault();
+    setBusy(true); setMsg(null);
+    const r = await fetch("/api/me/profile", { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ phone }) });
+    const d = await r.json().catch(() => ({}));
+    setBusy(false);
+    if (r.ok) { setMsg({ ok: true, text: "Phone number saved" }); router.refresh(); } else setMsg({ ok: false, text: d.error ?? "Could not save your phone number" });
+  }
+
   return (
     <div style={{ display: "grid", gap: 16, maxWidth: 420 }}>
       <div style={{ display: "flex", alignItems: "center", gap: 16 }}>
@@ -54,6 +64,12 @@ export default function ProfileForm({ email, name: initialName, avatarUrl }: { e
           <input value={name} maxLength={60} placeholder={email} onChange={(e) => setName(e.target.value)} />
           <span className="badge">Shown on your comments and when someone tags you with @.</span></label>
         <div><button disabled={busy || name === initialName}>Save name</button></div>
+      </form>
+      <form onSubmit={savePhone} className="authform">
+        <label className="field"><span>Phone number <span className="badge">(optional)</span></span>
+          <input type="tel" value={phone} maxLength={30} autoComplete="tel" onChange={(e) => setPhone(e.target.value)} />
+          <span className="badge">Filled in for you when you book a studio session.</span></label>
+        <div><button disabled={busy || phone === initialPhone}>Save phone number</button></div>
       </form>
       {msg && <span className={msg.ok ? "badge" : "err"} role="status">{msg.text}</span>}
     </div>

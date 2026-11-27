@@ -406,6 +406,7 @@ function open() {
     built TEXT NOT NULL,
     created_at INTEGER NOT NULL
   );`);
+  if (!has("users", "phone")) db.exec("ALTER TABLE users ADD COLUMN phone TEXT"); // optional contact number, used to pre-fill the booking form
   // marketing consent: opt-in only, recorded with when and where it was given
   if (!has("users", "marketing_opt_in")) {
     db.exec("ALTER TABLE users ADD COLUMN marketing_opt_in INTEGER NOT NULL DEFAULT 0");

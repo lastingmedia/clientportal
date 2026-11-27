@@ -4,7 +4,7 @@ import { baseUrl } from "../notify";
 import { getSetting } from "../settings";
 import { REASON_TEXT, getRoom, getSlots, nextAvailableDate } from "./availability";
 import { loadBookingByToken, rescheduleBooking, type BookingFull } from "./bookings";
-import { chargesFor } from "./charges";
+import { chargesFor, describe } from "./charges";
 import { cancelAndRefund } from "./checkout";
 import { buildIcs, googleCalendarUrl } from "./ics";
 import * as mail from "./mail";
@@ -26,6 +26,7 @@ const manageable = (b: BookingFull) => b.booking_type === "public" && b.status =
 export type ManageView = {
   status: string; roomName: string; startAt: string; endAt: string; hours: number;
   totalCents: number; paidCents: number; refundedCents: number; balanceCents: number; balanceDueAt: string | null; balanceStatus: string; paymentNeeded: boolean;
+  payments: { label: string; amountCents: number; refundedCents: number; status: "paid" | "unpaid" | "processing"; payUrl: string | null }[];
   canModify: boolean; canReschedule: boolean; cutoffHours: number; reason: string; studioAddress: string;
   googleCalendarUrl: string; icsUrl: string; waitingForPayment: boolean;
 };
@@ -42,6 +43,11 @@ export function manageView(token: unknown): ManageView | null {
     status: b.status, roomName: room?.name ?? "", startAt: b.start_at, endAt: b.end_at, hours: minutesBetween(b.start_at, b.end_at) / 60,
     totalCents: b.amount_due_cents, paidCents: paid, refundedCents: charges.reduce((t, c) => t + c.refunded_cents, 0),
     balanceCents: Math.max(0, b.amount_due_cents - b.deposit_cents), balanceDueAt: b.balance_charge_status === "pending" ? b.balance_due_at : null, balanceStatus: b.balance_charge_status, paymentNeeded: !!b.payment_flag,
+    payments: charges.filter((c) => c.status !== "cancelled" && !(c.status === "pending" && b.status === "pending")).map((c) => ({
+      label: describe(c), amountCents: c.amount_cents, refundedCents: c.refunded_cents,
+      status: c.status === "succeeded" ? "paid" as const : c.status === "failed" ? "unpaid" as const : "processing" as const,
+      payUrl: c.status === "failed" && b.status !== "cancelled" ? c.payment_link_url : null, // a way to pay is only offered for a charge that actually needs paying
+    })),
     canModify: can, canReschedule, cutoffHours: cutoff,
     reason: b.booking_type !== "public" ? "This booking was made by our team, so changes go through them." : b.status !== "confirmed" ? "" : until <= 0 ? "This session has started, so it can't be changed here." : !canReschedule ? `Rescheduling needs at least ${cutoff} hours' notice. You can still cancel, or contact us.` : "",
     studioAddress: studioAddress(),

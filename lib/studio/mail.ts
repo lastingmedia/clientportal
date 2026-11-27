@@ -46,6 +46,7 @@ export function alert(key: string, subject: string, body: string) {
   } catch (e) { log.error("studio alert failed", e); }
 }
 
+const lookLine = (id: number) => { const l = (db.prepare("SELECT studio_look FROM studio_bookings WHERE id = ?").get(id) as { studio_look: string } | undefined)?.studio_look; return l ? `\nStudio look: ${l}` : ""; };
 // `resend`: the team asked for the customer's confirmation again, so only the customer is emailed.
 export function bookingConfirmed(id: number, newAccountLink?: string | null, resend = false) {
   const b = booking(id); if (!b) return;
@@ -56,7 +57,7 @@ export function bookingConfirmed(id: number, newAccountLink?: string | null, res
   else lines.push(`See your bookings: ${base}/bookings`, "");
   lines.push(`Change or cancel this booking (free until ${cutoffHours()} hours before): ${base}/booking/${b.manage_token}`, `Add to your calendar: ${base}/api/booking/${b.manage_token}/ics`, "");
   void safe("confirmation", toCustomer(b.client_email, `You're booked: ${roomName(b)}, ${when(b.start_at, b.end_at)}`, lines.join("\n"), { cta: { label: newAccountLink ? "Set your password" : "View your bookings", url: newAccountLink ?? `${base}/bookings` }, attachments: calendarFile(b.manage_token) }));
-  if (!resend) void safe("confirmation (team)", team(`New booking: ${b.client_name}, ${roomName(b)}, ${when(b.start_at, b.end_at)}`, `${b.client_name} (${b.client_email}) booked ${roomName(b)}, ${when(b.start_at, b.end_at)}.\nTotal ${dollars(b.amount_due_cents)}, paid now ${dollars(b.deposit_cents)}.\n\n${base}/studio`));
+  if (!resend) void safe("confirmation (team)", team(`New booking: ${b.client_name}, ${roomName(b)}, ${when(b.start_at, b.end_at)}`, `${b.client_name} (${b.client_email}) booked ${roomName(b)}, ${when(b.start_at, b.end_at)}.\nTotal ${dollars(b.amount_due_cents)}, paid now ${dollars(b.deposit_cents)}.${lookLine(id)}\n\n${base}/studio`));
 }
 
 // The booking as a calendar-file attachment, so it lands in the customer's calendar with one tap.

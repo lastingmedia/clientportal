@@ -3,8 +3,10 @@ import { useEffect, useRef, useState } from "react";
 import { amountFor, dollars } from "@/lib/studio/pricing";
 import { addMinutes } from "@/lib/studio/time";
 
-type Room = { id: number; name: string; description: string; hourlyRateCents: number; halfDayRateCents: number; fullDayRateCents: number; depositPercent: number; consent: string };
-type Config = { ready: boolean; rooms: Room[]; publishableKey: string; stripeJsUrl: string; overtime: string; timezone: string; minHours: number; maxHours: number };
+type Room = { id: number; name: string; description: string; hourlyRateCents: number; halfDayRateCents: number; fullDayRateCents: number; depositPercent: number; consent: string; workedExample: string };
+type Look = { slot: number; label: string; imageUrl: string };
+type Booked = { roomName: string; startAt: string; endAt: string; showTitle?: string; address?: string; googleCalendarUrl?: string; paidCents?: number; totalCents?: number; balanceCents?: number };
+type Config = { ready: boolean; rooms: Room[]; publishableKey: string; stripeJsUrl: string; overtime: string; timezone: string; minHours: number; maxHours: number; looks: Look[]; addons: { name: string; description: string; priceCents: number }[]; redirectUrl: string; address: string; cutoffHours: number; me: { name: string; email: string; phone: string } | null };
 type StripeLike = { elements: (o: object) => { create: (t: string, o?: object) => { mount: (el: HTMLElement) => void; destroy: () => void } }; confirmPayment: (o: object) => Promise<{ error?: { message?: string } }> };
 type Elements = ReturnType<StripeLike["elements"]>;
 
@@ -78,14 +80,15 @@ export default function BookingFlow() {
   const [err, setErr] = useState("");
   const [busy, setBusy] = useState(false);
   const [pay, setPay] = useState<{ token: string; amount: number; full: boolean } | null>(null);
-  const [booked, setBooked] = useState<{ roomName: string; startAt: string; endAt: string } | null>(null);
+  const [booked, setBooked] = useState<Booked | null>(null);
+  const [look, setLook] = useState("");
   const [slow, setSlow] = useState(false);
   const stripeRef = useRef<StripeLike | null>(null);
   const elementsRef = useRef<Elements | null>(null);
   const mountRef = useRef<HTMLDivElement>(null);
   const seq = useRef(0);
 
-  useEffect(() => { fetch("/api/book/config").then((r) => r.json()).then((c: Config) => { setCfg(c); if (c.rooms[0]) setRoomId(c.rooms[0].id); }).catch(() => setErr("We couldn't load the booking page. Please refresh.")); }, []);
+  useEffect(() => { fetch("/api/book/config").then((r) => r.json()).then((c: Config) => { setCfg(c); if (c.rooms[0]) setRoomId(c.rooms[0].id); if (c.me) setF((x) => ({ ...x, clientName: c.me!.name, clientEmail: c.me!.email, clientPhone: c.me!.phone })); }).catch(() => setErr("We couldn't load the booking page. Please refresh.")); }, []);
   const room = cfg?.rooms.find((r) => r.id === roomId);
 
   // which days of the shown month have any opening (judged on the shortest session, so a day is pickable if anything fits)
@@ -138,7 +141,7 @@ export default function BookingFlow() {
     e.preventDefault(); setErr("");
     if (!f.consent) { setErr("Please tick the box authorizing the balance and any overtime or add-on charges."); return; }
     setBusy(true);
-    const r = await fetch("/api/book/checkout", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ roomId, startAt: start, durationHours: hours, ...f, attendeeCount: Number(f.attendeeCount) }) });
+    const r = await fetch("/api/book/checkout", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ roomId, startAt: start, durationHours: hours, studioLook: look, ...f, attendeeCount: Number(f.attendeeCount) }) });
     const d = await r.json().catch(() => ({}));
     setBusy(false);
     if (!r.ok) { setErr(d.error ?? "Something went wrong. Please try again."); if (r.status === 409) setStep("pick"); return; }
@@ -155,7 +158,7 @@ export default function BookingFlow() {
     for (;;) { // the webhook confirms the booking; wait for it
       await new Promise((r) => setTimeout(r, 1500));
       const s = await fetch(`/api/book/status?token=${pay.token}`).then((r) => r.json()).catch(() => null);
-      if (s?.confirmed) { setBooked(s); setStep("done"); return; }
+      if (s?.confirmed) { setBooked(s); setStep("done"); if (cfg?.redirectUrl) window.location.assign(cfg.redirectUrl); return; }
       if (Date.now() - began > 12_000) setSlow(true);
       if (Date.now() - began > 90_000) return;
     }
@@ -165,6 +168,7 @@ export default function BookingFlow() {
   if (!cfg.ready || cfg.rooms.length === 0) return <div><h1>Book a session</h1><p className="badge">Online booking isn&apos;t available right now. Please contact us directly and we&apos;ll set up your session.</p></div>;
 
   const card = { background: "var(--panel)", borderRadius: 12, padding: 18, marginBottom: 16 } as const;
+  const hasLooks = cfg.looks.length > 0, num = hasLooks ? 1 : 0; // the look step, when there is one, is step 1
   return (
     <div>
       <h1 style={{ marginBottom: 4 }}>Book a session</h1>
@@ -178,12 +182,27 @@ export default function BookingFlow() {
               {room?.description && <p className="badge" style={{ whiteSpace: "pre-wrap", margin: cfg.rooms.length > 1 ? "10px 0 0" : 0 }}>{room.description}</p>}
             </div>
           )}
+          {hasLooks && (
+            <div style={card}>
+              <strong style={{ display: "block", marginBottom: 4 }}>1. Choose a look</strong>
+              <span className="badge" style={{ display: "block", margin: "0 0 10px" }}>Which setup would you like for your session?</span>
+              <div role="radiogroup" aria-label="Studio look" style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(190px, 1fr))", gap: 12 }}>
+                {cfg.looks.map((l) => (
+                  <button key={l.slot} type="button" role="radio" aria-checked={look === l.label} onClick={() => setLook(l.label)} style={{ padding: 0, overflow: "hidden", textAlign: "left", outline: look === l.label ? "3px solid #fff" : undefined, outlineOffset: 2 }}>
+                    {/* eslint-disable-next-line @next/next/no-img-element */}
+                    <img src={l.imageUrl} alt="" style={{ display: "block", width: "100%", aspectRatio: "4 / 3", objectFit: "cover" }} />
+                    <span style={{ display: "block", padding: "8px 10px", fontWeight: look === l.label ? 700 : 500 }}>{look === l.label ? "✓ " : ""}{l.label}</span>
+                  </button>
+                ))}
+              </div>
+            </div>
+          )}
           <div style={card}>
-            <strong style={{ display: "block", marginBottom: 10 }}>1. Choose a day</strong>
+            <strong style={{ display: "block", marginBottom: 10 }}>{num + 1}. Choose a day</strong>
             <DayCalendar month={month} onMonth={setMonth} open={openDays} selected={date} onPick={setDate} today={today()} lastMonth={lastMonth} />
           </div>
           <div style={card}>
-            <strong style={{ display: "block", marginBottom: 4 }}>2. How many hours?</strong>
+            <strong style={{ display: "block", marginBottom: 4 }}>{num + 2}. How many hours?</strong>
             <span className="badge" style={{ display: "block", margin: "0 0 8px" }}>4 to 7 hours books at the half-day rate, 8 at the full-day rate.</span>
             <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
               {Array.from({ length: cfg.maxHours - cfg.minHours + 1 }, (_, i) => cfg.minHours + i).map((h) => (
@@ -194,7 +213,7 @@ export default function BookingFlow() {
             </div>
           </div>
           <div style={card}>
-            <strong style={{ display: "block", marginBottom: 10 }}>3. Choose a start time{date ? ` on ${longDate(date)}` : ""}</strong>
+            <strong style={{ display: "block", marginBottom: 10 }}>{num + 3}. Choose a start time{date ? ` on ${longDate(date)}` : ""}</strong>
             {!date && <span className="badge">Pick a day above to see the times.</span>}
             {date && slots === null && <span className="badge">Loading available times…</span>}
             {date && slots && slots.length === 0 && (
@@ -205,7 +224,8 @@ export default function BookingFlow() {
             </div>
           </div>
           {err && <span className="err" role="alert" style={{ display: "block", marginBottom: 10 }}>{err}</span>}
-          <button className="primary" disabled={!start} onClick={() => { setErr(""); setStep("details"); }}>Continue</button>
+          <button className="primary" disabled={!start || (hasLooks && !look)} onClick={() => { setErr(""); setStep("details"); }}>Continue</button>
+          {hasLooks && !look && <span className="badge" style={{ marginLeft: 10 }}>Choose a look first.</span>}
         </>
       )}
 
@@ -214,6 +234,7 @@ export default function BookingFlow() {
           <div style={card}>
             <strong>{room.name}</strong><br />
             <span className="badge">{longDate(start.slice(0, 10))}, {clock(start)} to {clock(end)} ({hours} {hours === 1 ? "hour" : "hours"})</span><br />
+            {look && <><span className="badge">Look: {look}</span><br /></>}
             <span className="badge">Total {dollars(total)}{deposit < total ? `. Pay a ${room.depositPercent}% deposit (${dollars(deposit)}) now; the rest is charged to your card when your session ends.` : ". Paid in full now."}</span>
             <button type="button" className="linkbtn" style={{ marginLeft: 8 }} onClick={() => setStep("pick")}>Change</button>
           </div>
@@ -228,6 +249,15 @@ export default function BookingFlow() {
           </div>
           <div style={card}>
             <p className="badge" style={{ marginTop: 0 }}>{cfg.overtime}</p>
+            <p className="badge">{room.workedExample}</p>
+            {cfg.addons.length > 0 && (
+              <div style={{ margin: "0 0 12px" }}>
+                <span className="badge" style={{ display: "block" }}>Add-on services, charged to your card only if you use them:</span>
+                <ul style={{ margin: "4px 0 0", paddingLeft: 18, fontSize: 13.5 }}>
+                  {cfg.addons.map((a) => <li key={a.name}>{a.name}: {dollars(a.priceCents)}{a.description ? <span className="badge"> ({a.description})</span> : null}</li>)}
+                </ul>
+              </div>
+            )}
             <label style={{ display: "flex", gap: 10, alignItems: "flex-start", fontSize: 13.5 }}><input type="checkbox" checked={f.consent} onChange={(e) => setF({ ...f, consent: e.target.checked })} style={{ marginTop: 3 }} /><span>{room.consent}</span></label>
           </div>
           {err && <span className="err" role="alert" style={{ display: "block", marginBottom: 10 }}>{err}</span>}
@@ -248,13 +278,30 @@ export default function BookingFlow() {
 
       {step === "done" && booked && (
         <div style={card} role="status">
-          <h2 style={{ marginTop: 0 }}>You&apos;re booked!</h2>
-          <p><strong>{booked.roomName}</strong><br />{longDate(booked.startAt.slice(0, 10))}, {clock(booked.startAt)} to {clock(booked.endAt)}</p>
-          <p className="badge">We&apos;ve emailed a confirmation to {f.clientEmail}, with a link to set up your account so you can see your bookings.</p>
+          <h2 style={{ marginTop: 0 }}>{f.clientName.trim() ? `You're booked, ${f.clientName.trim().split(/\s+/)[0]}!` : "You're booked!"}</h2>
+          <p className="badge" style={{ marginTop: 0 }}>A confirmation is on its way to {f.clientEmail}.</p>
+          <dl style={{ display: "grid", gridTemplateColumns: "max-content 1fr", gap: "6px 16px", margin: "0 0 14px", fontSize: 14 }}>
+            <dt className="badge" style={{ margin: 0 }}>When</dt><dd style={{ margin: 0 }}>{longDate(booked.startAt.slice(0, 10))}, {clock(booked.startAt)} to {clock(booked.endAt)}</dd>
+            <dt className="badge" style={{ margin: 0 }}>Studio</dt><dd style={{ margin: 0 }}>{booked.roomName} ({hours} {hours === 1 ? "hour" : "hours"}){look ? `, ${look}` : ""}</dd>
+            {booked.address && <><dt className="badge" style={{ margin: 0 }}>Where</dt><dd style={{ margin: 0, whiteSpace: "pre-wrap" }}>{booked.address}</dd></>}
+            {booked.showTitle && <><dt className="badge" style={{ margin: 0 }}>Show or project</dt><dd style={{ margin: 0 }}>{booked.showTitle}</dd></>}
+            {typeof booked.paidCents === "number" && <><dt className="badge" style={{ margin: 0 }}>Paid today</dt><dd style={{ margin: 0 }}>{dollars(booked.paidCents)}{booked.balanceCents ? ` (deposit toward ${dollars(booked.totalCents ?? 0)})` : ""}</dd></>}
+            {booked.balanceCents ? <><dt className="badge" style={{ margin: 0 }}>Remaining balance</dt><dd style={{ margin: 0 }}>{dollars(booked.balanceCents)}, charged to the same card when your session ends</dd></> : null}
+          </dl>
           <div style={{ display: "flex", gap: 10, flexWrap: "wrap" }}>
-            <a className="btn-like primary" href={`/booking/${pay?.token}`}>View, reschedule or cancel</a>
-            <a className="btn-like" href={`/api/booking/${pay?.token}/ics`}>Add to calendar (.ics)</a>
+            {booked.googleCalendarUrl && <a className="btn-like primary" href={booked.googleCalendarUrl} target="_blank" rel="noreferrer">Add to Google Calendar</a>}
+            <a className="btn-like" href={`/api/booking/${pay?.token}/ics`}>Apple / Outlook (.ics)</a>
+            <a className="btn-like" href={`/booking/${pay?.token}`}>Reschedule or cancel</a>
           </div>
+          <h3 style={{ margin: "18px 0 6px" }}>Good to know</h3>
+          <ul style={{ margin: 0, paddingLeft: 18, fontSize: 13.5, display: "grid", gap: 4 }}>
+            <li>We&apos;ll email you reminders before your session.</li>
+            <li>Your time starts at your booked start. Arriving late doesn&apos;t move the end time.</li>
+            <li>{cfg.overtime}</li>
+            <li>Need to reschedule or cancel? You can do it yourself up to {cfg.cutoffHours} hours before your session.</li>
+          </ul>
+          <h3 style={{ margin: "18px 0 6px" }}>Your account</h3>
+          <p className="badge" style={{ margin: 0 }}>We&apos;ve set up a Lasting Media account for {f.clientEmail} where you can see all your bookings and payments. Check your confirmation email for the link to set your password, or <a href="/bookings">see your bookings</a>.</p>
         </div>
       )}
     </div>

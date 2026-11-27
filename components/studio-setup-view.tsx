@@ -4,6 +4,8 @@ import { useEffect, useState } from "react";
 import type { Addon } from "@/lib/studio/closeout";
 import type { Blackout, Engineer, Room, Rule } from "@/lib/studio/setup";
 import { Icon } from "./icons";
+import { EmailLinksCard, LooksCard, ReadinessCard, type EmailDetails, type LookView } from "./studio-setup-extras";
+import type { Readiness } from "@/lib/studio/readiness";
 
 const DAYS = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
 const money = (c: number) => (c / 100).toFixed(2);
@@ -18,13 +20,16 @@ async function api(url: string, method: string, body?: object): Promise<{ ok: bo
 }
 
 // Where the studio is set up: opening rules, studios and their weekly hours, engineers, and blackout dates.
-export default function StudioSetupView({ rooms, engineers, blackouts, settings, timezone, stripe, addons, googleNotice }: { rooms: Room[]; engineers: Engineer[]; blackouts: Blackout[]; settings: Settings; timezone: string; stripe: StripeStatus; addons: Addon[]; googleNotice: string }) {
+export default function StudioSetupView({ rooms, engineers, blackouts, settings, timezone, stripe, addons, googleNotice, readiness, looks }: { readiness: Readiness; looks: LookView[]; rooms: Room[]; engineers: Engineer[]; blackouts: Blackout[]; settings: Settings; timezone: string; stripe: StripeStatus; addons: Addon[]; googleNotice: string }) {
   return (
     <>
       <div className="client-head"><div><h1>Studio setup</h1><p className="badge" style={{ margin: "4px 0 0" }}>Everything here uses studio time ({timezone.replace("_", " ")}).</p></div></div>
+      <ReadinessCard r={readiness} />
       <PaymentsCard s={stripe} />
       <GoogleCard notice={googleNotice} />
       <SettingsCard settings={settings} />
+      <EmailLinksCard d={settings as unknown as EmailDetails} />
+      <LooksCard looks={looks} />
       <section className="csec">
         <div className="csec-head"><h2 className="csec-name">Studios</h2><span className="badge">Each studio has its own rates and weekly hours.</span></div>
         <div style={{ display: "grid", gap: 10, maxWidth: 860 }}>

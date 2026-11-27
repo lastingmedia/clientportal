@@ -8,10 +8,14 @@ import { chargesFor, createCharge, paymentSummary, refund, voidCharge } from "./
 import { refreshBusy } from "./google";
 import * as mail from "./mail";
 import { consentText, consentTextFull } from "./policy";
+import { checkLook } from "./looks";
 import { rateForDuration } from "./pricing";
 import { getStudioSettings } from "./setup";
 import * as stripe from "./stripe";
 import { addMinutes, normLocal, nowLocal } from "./time";
+import { googleCalendarUrl } from "./ics";
+import { baseUrl } from "../notify";
+import { getSetting } from "../settings";
 
 type Fail = { error: string; status: number; reason?: string };
 const one = (v: unknown, max: number) => (typeof v === "string" ? v.replace(/\s+/g, " ").trim().slice(0, max) : "");
@@ -27,7 +31,7 @@ export function checkoutSplit(room: Pick<Room, "deposit_percent">, endAt: string
   return deposit >= amountDue ? { type: "full" as const, depositCents: amountDue, balanceDueAt: null } : { type: "deposit" as const, depositCents: deposit, balanceDueAt: endAt };
 }
 
-export type CheckoutInput = { roomId?: unknown; startAt?: unknown; durationHours?: unknown; clientName?: unknown; clientEmail?: unknown; clientPhone?: unknown; notes?: unknown; showTitle?: unknown; showDescription?: unknown; attendeeCount?: unknown; consent?: unknown };
+export type CheckoutInput = { studioLook?: unknown; roomId?: unknown; startAt?: unknown; durationHours?: unknown; clientName?: unknown; clientEmail?: unknown; clientPhone?: unknown; notes?: unknown; showTitle?: unknown; showDescription?: unknown; attendeeCount?: unknown; consent?: unknown };
 
 // Holds the slot and an auto-assigned engineer, then starts payment. The server is authoritative on price: the page only ever shows a
 // preview of the same tiered calculation, and never sends an amount.
@@ -44,6 +48,8 @@ export async function createPublicCheckout(b: CheckoutInput, ip: string): Promis
   const hours = b.durationHours;
   if (typeof hours !== "number" || !Number.isInteger(hours) || hours < MIN_HOURS || hours > MAX_HOURS) return { error: `Please choose a booking length between ${MIN_HOURS} and ${MAX_HOURS} hours.`, status: 400 };
   if (b.consent !== true) return { error: "Please tick the box authorizing the balance and any overtime or add-on charges.", status: 400 };
+  const look = checkLook(b.studioLook);
+  if (!look.ok) return { error: look.error, status: 400 };
 
   const end = addMinutes(start, hours * 60);
   const rate = rateForDuration(room, hours);
@@ -59,10 +65,10 @@ export async function createPublicCheckout(b: CheckoutInput, ip: string): Promis
     const token = crypto.randomBytes(24).toString("hex"), now = Date.now();
     const r = db.prepare(
       `INSERT INTO studio_bookings (room_id, status, booking_type, start_at, end_at, engineer_id, client_name, client_email, client_phone, show_title, show_description, attendee_count, notes,
-         amount_due_cents, deposit_cents, balance_charge_status, balance_due_at, consent_at, consent_ip, consent_version, manage_token, hold_expires_at, created_at, updated_at)
-       VALUES (?, 'pending', 'public', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+         amount_due_cents, deposit_cents, balance_charge_status, balance_due_at, consent_at, consent_ip, consent_version, manage_token, hold_expires_at, created_at, updated_at, studio_look)
+       VALUES (?, 'pending', 'public', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
     ).run(room.id, start, end, check.engineerId || null, name, email, one(b.clientPhone, 50), title, description, attendees, area(b.notes, 4000), amount, split.depositCents,
-      split.type === "deposit" ? "pending" : "not_applicable", split.balanceDueAt, now, ip.slice(0, 64), consentVersion(), token, addMinutes(nowLocal(), holdMinutes), now, now);
+      split.type === "deposit" ? "pending" : "not_applicable", split.balanceDueAt, now, ip.slice(0, 64), consentVersion(), token, addMinutes(nowLocal(), holdMinutes), now, now, look.look);
     const bookingId = Number(r.lastInsertRowid);
     const chargeId = createCharge(bookingId, split.type, `checkout:${bookingId}`, split.depositCents, [{ kind: split.type, name: `${room.name}, ${hours} hr ${split.type === "full" ? "session" : `session deposit (${room.deposit_percent}%)`}`, qty: 1, unit_cents: split.depositCents, amount_cents: split.depositCents }]);
     writeEvent("public_checkout_started", bookingId, { engineerId: check.engineerId, split: split.type }, null);
@@ -90,11 +96,20 @@ export const consentVersion = () => (db.prepare("SELECT value FROM settings WHER
 export const consentFor = (room: Pick<Room, "deposit_percent">) => (room.deposit_percent >= 100 ? consentTextFull() : consentText());
 
 // What the checkout page polls after the card is confirmed: the booking's token is the credential, and it never exposes the booking id.
-export function statusByToken(token: unknown): { status: string; confirmed: boolean; roomName: string; startAt: string; endAt: string; manageUrl?: string } | null {
+export type BookedStatus = { status: string; confirmed: boolean; roomName: string; startAt: string; endAt: string; manageUrl?: string; showTitle?: string; address?: string; googleCalendarUrl?: string; paidCents?: number; totalCents?: number; balanceCents?: number };
+export function statusByToken(token: unknown): BookedStatus | null {
   if (typeof token !== "string" || token.length < 20 || token.length > 100) return null;
   const b = loadBookingByToken(token);
   if (!b) return null;
-  return { status: b.status, confirmed: b.status === "confirmed", roomName: getRoom(b.room_id)?.name ?? "", startAt: b.start_at, endAt: b.end_at, ...(b.status === "confirmed" ? { manageUrl: `/booking/${token}` } : {}) };
+  const room = getRoom(b.room_id)?.name ?? "", address = (getSetting("studio_address") ?? "").trim();
+  return {
+    status: b.status, confirmed: b.status === "confirmed", roomName: room, startAt: b.start_at, endAt: b.end_at,
+    ...(b.status === "confirmed" ? {
+      manageUrl: `/booking/${token}`, showTitle: b.show_title, address,
+      googleCalendarUrl: googleCalendarUrl({ start: b.start_at, end: b.end_at, title: `${room}, Lasting Media Studio session`, details: `Manage this booking: ${baseUrl() ?? ""}/booking/${token}`, location: address }),
+      paidCents: paymentSummary(b.id).paidCents, totalCents: b.amount_due_cents, balanceCents: Math.max(0, b.amount_due_cents - b.deposit_cents),
+    } : {}),
+  };
 }
 
 // Cancels, voids an unpaid balance, and refunds what was paid for the session when the policy allows (at least the cutoff before the

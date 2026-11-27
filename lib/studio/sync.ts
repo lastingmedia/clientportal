@@ -17,6 +17,7 @@ const engineerOf = (id: number | null) => (id ? (db.prepare("SELECT id, name, em
 function eventBody(b: BookingFull, roomName: string, engineer: Engineer | undefined) {
   const lines = [`Client: ${b.client_name} (${b.client_email}${b.client_phone ? `, ${b.client_phone}` : ""})`];
   if (b.show_title) lines.push(`Show: ${b.show_title}`);
+  if ((b as BookingFull & { studio_look?: string }).studio_look) lines.push(`Look: ${(b as BookingFull & { studio_look?: string }).studio_look}`);
   if (b.notes) lines.push(`Notes: ${b.notes}`);
   if (engineer) lines.push(`Engineer: ${engineer.name}`);
   lines.push(`Open in the studio app: ${baseUrl() ?? ""}/studio`);
