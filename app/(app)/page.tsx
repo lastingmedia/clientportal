@@ -66,6 +66,10 @@ async function clientHome(user: User, clientParam: string | undefined) {
     }),
   ];
 
+  // a client who hasn't connected their Google account yet has an action to take
+  const googleFor = clientId ? (canReports(user, clientId) ? clientId : null) : (reportClients(user)[0]?.id ?? null);
+  if (googleFor && !isConnected(googleFor)) needs.push({ text: "Connect your Google account to see your Google Analytics and YouTube figures", href: "/reports" });
+
   // "since your last visit" is measured from the previous time this page was opened; opening it now resets that
   const prev = homeSeenAt(user.email);
   const changes = prev ? changesSince(user, prev, clientId) : null;
