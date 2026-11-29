@@ -9,6 +9,7 @@ import { checkHeartbeat } from "@/lib/studio/heartbeat";
 import { studioPaused } from "@/lib/studio/live";
 import { tourSeen, tourSteps } from "@/lib/tour";
 import Tour from "@/components/tour";
+import SetupGate from "@/components/setup-gate";
 
 // Everything behind sign-in shares this frame: the navigation rail on the left, the page on the right.
 export default async function AppLayout({ children }: { children: React.ReactNode }) {
@@ -24,6 +25,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
     <div className="app">
       <Rail email={user.email} owner={user.owner} role={user.admin ? "Admin" : user.owner ? "Team member" : "Client"} initial={(user.email[0] ?? "?").toUpperCase()} avatarUrl={user.avatarUrl} services={services} studio={studio} pending={pending} />
       <Tour steps={steps} autoStart={!tourSeen(user.email)} />
+      {!user.owner && <SetupGate />}
       <div className="main">
         {user.owner && !user.twoFactor && requireTeam2fa() && <div className="banner">Your team asks everyone to use two-factor sign-in. <Link href="/settings">Set it up in Settings</Link></div>}
         {jobs && <div className="banner" style={{ background: "rgba(229,72,77,0.16)" }}>Studio scheduled jobs have not run for {Math.round(jobs.silentMs / 3600_000)} hours, so reminders and balance charges are not going out. <Link href="/studio/setup">Details</Link></div>}

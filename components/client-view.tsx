@@ -82,7 +82,7 @@ export default function ClientView({ client, services, onboarding, members, proj
 
       {mode === "settings" && !client.internal && onboarding.total > 0 && (
         <section id="onboarding" className="csec">
-          <div className="csec-head"><h2 className="csec-name">Onboarding</h2><span className="badge">{onboarding.done} of {onboarding.total} complete</span></div>
+          <div className="csec-head"><h2 className="csec-name">Client profile</h2><span className="badge">{onboarding.done} of {onboarding.total} complete</span></div>
           <OnboardingView clientId={client.id} steps={onboarding.steps} admin />
         </section>
       )}

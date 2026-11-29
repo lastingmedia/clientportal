@@ -1,4 +1,5 @@
 import { db } from "./db";
+import { syncMailchimp } from "./mailchimp";
 import type { User } from "./auth";
 import { clientServices, type ServiceKey } from "./services";
 import { setMarketingConsent } from "./users";
@@ -7,7 +8,7 @@ import { recordAlert } from "./alerts";
 // Onboarding is a checklist per client, generated from what the client has: a core set of steps for everyone, plus the
 // steps of each service switched on for them (turn a service on and its steps appear; off and they hide, answers kept).
 // "form" steps are filled in by the client's people; "team" steps are ticked off by the team (e.g. "kickoff call booked").
-export type Field = { key: string; label: string; type: "text" | "textarea" | "consent"; required?: boolean; help?: string; max?: number };
+export type Field = { key: string; label: string; type: "text" | "textarea" | "consent" | "logo"; required?: boolean; help?: string; max?: number };
 export type StepDef = { key: string; service: ServiceKey | "core"; kind: "form" | "team"; title: string; description: string; fields?: Field[] };
 
 export const STEPS: StepDef[] = [
@@ -18,17 +19,20 @@ export const STEPS: StepDef[] = [
       { key: "website", label: "Website", type: "text" },
       { key: "billing_email", label: "Billing email", type: "text", help: "Where invoices should go, if different from your sign-in email." },
       { key: "marketing", label: "Send me occasional news and offers from Lasting Media", type: "consent", help: "Optional. You can opt out at any time." },
+      { key: "lmp", label: "Also send me updates about The Lasting Press", type: "consent", help: "Optional. Tagged LMP on our list." },
     ] },
   { key: "brand", service: "core", kind: "form", title: "Your brand", description: "Links to your logos and guidelines so our work matches your brand.",
     fields: [
-      { key: "assets", label: "Links to logos and brand guidelines", type: "textarea", required: true, help: "Paste links (Google Drive, Dropbox, your website). One per line." },
+      { key: "logo", label: "Your logo", type: "logo", help: "PNG, JPEG, WebP, GIF or SVG. Transparent backgrounds are kept." },
+      { key: "assets", label: "Brand guidelines and other links", type: "textarea", help: "Links to guidelines or other files (Google Drive, Dropbox, your website). One per line." },
       { key: "style", label: "Colors, fonts and tone", type: "textarea", help: "Anything we should know. Hex codes, font names, words that sound like you." },
       { key: "social", label: "Social media handles", type: "textarea" },
     ] },
   { key: "kickoff", service: "core", kind: "team", title: "Kickoff call", description: "We'll schedule a short call to walk through your goals and timeline." },
   { key: "review_people", service: "review", kind: "form", title: "Review and approvals", description: "Who looks at our work, and who gives the final yes.",
     fields: [
-      { key: "approver", label: "Who gives final approval?", type: "text", required: true, help: "Name and email." },
+      { key: "approver_name", label: "Who gives final approval? Full name", type: "text", required: true },
+      { key: "approver_email", label: "Their email", type: "text", required: true, max: 200 },
       { key: "reviewers", label: "Who else should review?", type: "textarea", help: "Names and emails, one per line. We'll invite them." },
       { key: "turnaround", label: "How quickly can you usually turn feedback around?", type: "text", help: "For example: within 2 business days." },
     ] },
@@ -83,27 +87,34 @@ export function saveStep(user: User, clientId: string, key: string, input: { ans
   const done = typeof input.done === "boolean" ? input.done : undefined;
   let justCompleted = false;
 
+  // Answers are read the same way for the client and for the team. Only the client completes a form step, and only the team can mark
+  // a team step done.
+  const readAnswers = (given: unknown): Record<string, string | boolean> => {
+    const g = given && typeof given === "object" && !Array.isArray(given) ? (given as Record<string, unknown>) : {};
+    const next: Record<string, string | boolean> = {};
+    for (const f of def.fields ?? []) {
+      if (f.type === "consent") next[f.key] = g[f.key] === true;
+      else if (f.type === "logo") next[f.key] = g[f.key] === true;   // set when the logo file is uploaded
+      else next[f.key] = txt(g[f.key], f.max ?? (f.type === "text" ? 300 : 2000));
+    }
+    return next;
+  };
   if (user.owner) {
-    if (input.answers !== undefined) return { error: "Only the client can fill in this step", status: 403 };
-    if (done === undefined) return { error: "done must be true or false", status: 400 };
+    if (input.answers !== undefined && def.kind !== "form") return { error: "Our team takes care of this step", status: 403 };
+    if (input.answers === undefined && done === undefined) return { error: "Send answers or done", status: 400 };
     if (def.kind === "form" && done) return { error: "Only the client can complete this step", status: 403 };
-    status = done ? "done" : "pending"; at = done ? now : null; by = done ? user.email : null;
+    if (input.answers !== undefined) answers = readAnswers(input.answers); // the team can correct a client's answers
+    if (done !== undefined) { status = done ? "done" : "pending"; at = done ? now : null; by = done ? user.email : null; }
   } else {
     if (def.kind === "team") return { error: "Our team takes care of this step", status: 403 };
     if (done === false) return { error: "Ask the team to reopen this step", status: 403 };
     if (input.answers !== undefined) {
-      const given = input.answers && typeof input.answers === "object" && !Array.isArray(input.answers) ? (input.answers as Record<string, unknown>) : {};
-      const next: Record<string, string | boolean> = {};
-      for (const f of def.fields ?? []) {
-        if (f.type === "consent") {
-          next[f.key] = given[f.key] === true;
-          if (typeof given[f.key] === "boolean") setMarketingConsent(user.email, given[f.key] === true, "onboarding");
-        } else next[f.key] = txt(given[f.key], f.max ?? (f.type === "text" ? 300 : 2000));
-      }
-      answers = next;
+      answers = readAnswers(input.answers);
+      if (def.key === "contact") void syncMailchimp(user.email, { marketing: answers.marketing === true, lmp: answers.lmp === true, name: String(answers.company ?? "") });
+      if (typeof answers.marketing === "boolean") setMarketingConsent(user.email, answers.marketing, "onboarding");
     }
     if (done === true || status === "done") {
-      const missing = (def.fields ?? []).filter((f) => f.required && f.type !== "consent" && !String(answers[f.key] ?? "").trim());
+      const missing = (def.fields ?? []).filter((f) => f.required && f.type !== "consent" && f.type !== "logo" && !String(answers[f.key] ?? "").trim());
       if (missing.length) return { error: `Please fill in: ${missing.map((f) => f.label).join(", ")}`, status: 400 };
     }
     if (done === true && status !== "done") { status = "done"; at = now; by = user.email; justCompleted = true; }

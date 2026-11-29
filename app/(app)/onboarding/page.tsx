@@ -3,7 +3,7 @@ import OnboardingView from "@/components/onboarding-view";
 import TopBar from "@/components/topbar";
 import { currentUser } from "@/lib/auth";
 import { clientsOfPerson } from "@/lib/clients";
-import { onboardingFor } from "@/lib/onboarding";
+import { onboardingFor, onboardingPending } from "@/lib/onboarding";
 
 export const dynamic = "force-dynamic";
 
@@ -18,6 +18,7 @@ export default async function OnboardingPage() {
       <TopBar brand="Lasting Media" />
       <div className="content"><div className="page">
         <h1>Getting started</h1>
+        {onboardingPending(user) > 0 && <p className="badge" style={{ marginTop: -8 }}>Please finish these steps before you carry on. They take a few minutes.</p>}
         {lists.length === 0 && <p className="badge">There&apos;s nothing to set up right now.</p>}
         {lists.map((c) => (
           <section key={c.id} className="csec">

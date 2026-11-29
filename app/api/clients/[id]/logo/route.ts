@@ -2,7 +2,7 @@ import { randomUUID } from "node:crypto";
 import { NextResponse } from "next/server";
 import sharp from "sharp";
 import { db } from "@/lib/db";
-import { getClient } from "@/lib/clients";
+import { clientsOfPerson, getClient } from "@/lib/clients";
 import { guard, json } from "@/lib/guard";
 import { limited } from "@/lib/ratelimit";
 import { log } from "@/lib/log";
@@ -26,8 +26,10 @@ export async function GET(req: Request, { params }: { params: Promise<{ id: stri
 // The team uploads a client's logo. It is shrunk to fit inside 640px (never cropped, transparency kept).
 export async function POST(req: Request, { params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
-  const g = await guard(req, { write: true, owner: true });
+  const g = await guard(req, { write: true });
   if ("error" in g) return g.error;
+  // the team, or one of this client's own people (they upload their logo on the Brand step)
+  if (!g.user.owner && !clientsOfPerson(g.user.email).some((c) => c.id === id)) return json({ error: "forbidden" }, 403);
   const c = db.prepare("SELECT logo FROM clients WHERE id = ?").get(id) as { logo: string | null } | undefined;
   if (!c) return json({ error: "not found" }, 404);
   if (limited(`logo:${g.user.email}`, 30, 3600_000)) return json({ error: "Too many changes. Try again later." }, 429);

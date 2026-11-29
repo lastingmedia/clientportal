@@ -39,7 +39,7 @@ const daysIn = (ym: string) => new Date(Number(ym.slice(0, 4)), Number(ym.slice(
 const shiftMonth = (ym: string, by: number) => { const d = new Date(Number(ym.slice(0, 4)), Number(ym.slice(5, 7)) - 1 + by, 1); return `${d.getFullYear()}-${pad2(d.getMonth() + 1)}`; };
 
 // A month grid. Days with no openings are greyed out and can't be chosen; `open` is null while the month is loading.
-function DayCalendar({ month, onMonth, open, selected, onPick, today, lastMonth }: { month: string; onMonth: (m: string) => void; open: Set<string> | null; selected: string; onPick: (d: string) => void; today: string; lastMonth: string }) {
+export function DayCalendar({ month, onMonth, open, selected, onPick, today, lastMonth }: { month: string; onMonth: (m: string) => void; open: Set<string> | null; selected: string; onPick: (d: string) => void; today: string; lastMonth: string }) {
   const first = new Date(Number(month.slice(0, 4)), Number(month.slice(5, 7)) - 1, 1).getDay(); // 0 = Sunday
   const cells: (string | null)[] = [...Array(first).fill(null), ...Array.from({ length: daysIn(month) }, (_, i) => `${month}-${pad2(i + 1)}`)];
   const canPrev = month > today.slice(0, 7), canNext = month < lastMonth;
