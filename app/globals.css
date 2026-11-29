@@ -526,3 +526,8 @@ button.rail-btn svg { flex: none; }
 .tour-dots i { width: 6px; height: 6px; border-radius: 99px; background: var(--line-2); }
 .tour-dots i.on { background: var(--accent); }
 .tour-nav { display: flex; align-items: center; gap: 8px; }
+
+/* Home page sections: each one is a panel; "Needs Your Attention" gets the accent */
+.csec.home-panel { margin: 0 0 18px; padding: 20px 22px; background: var(--panel); border: 1px solid var(--line); border-radius: 14px; max-width: 880px; }
+.csec.home-panel.attention { background: var(--accent-soft); border-color: var(--line-2); box-shadow: inset 3px 0 0 var(--accent); }
+@media (max-width: 640px) { .csec.home-panel { padding: 16px; border-radius: 12px; } }

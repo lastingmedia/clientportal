@@ -3,53 +3,92 @@ import { redirect } from "next/navigation";
 import ProjectsView from "@/components/projects-view";
 import ThumbBackfill from "@/components/thumb-backfill";
 import TopBar from "@/components/topbar";
-import { currentUser } from "@/lib/auth";
+import ClientHome, { type Need, type NextSession, type ReviewProject } from "@/components/client-home";
+import { awaitingMyApproval, changesSince, homeSeenAt, lastOpened, markHomeSeen, myClients } from "@/lib/home";
+import { currentUser, type User } from "@/lib/auth";
 import { pendingImageThumbs, pendingPdfThumbs } from "@/lib/assets";
 import { timeAgo } from "@/lib/format";
 import { listClients } from "@/lib/clients";
 import { SERVICES, clientServices, hasService } from "@/lib/services";
 import { listDashboards } from "@/lib/dashboard";
-import ProjectCards from "@/components/project-cards";
 import { PROJECT_FILTERS, PROJECT_SORTS, listProjects, type ProjectFilter, type ProjectSort } from "@/lib/projects";
+import { bookingsForCustomer } from "@/lib/studio/checkout";
+import { nowLocal } from "@/lib/studio/time";
+import { db } from "@/lib/db";
 
 export const dynamic = "force-dynamic";
 
 const one = (v: string | string[] | undefined) => (typeof v === "string" ? v : undefined);
 
+// "Good morning" by the studio's clock, so the greeting matches the time people are actually booking in
+function greeting(): string {
+  const h = Number(new Intl.DateTimeFormat("en-US", { hour: "numeric", hour12: false, timeZone: process.env.STUDIO_TIMEZONE || undefined }).format(new Date()));
+  return h < 12 ? "Good morning" : h < 17 ? "Good afternoon" : "Good evening";
+}
+
+const MONTH_NAMES = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+const shortDay = (s: string) => `${MONTH_NAMES[Number(s.slice(5, 7)) - 1]} ${Number(s.slice(8, 10))}`;
+
+// A client's home. What needs them comes first, then what changed since they were last here, the file they were on,
+// their projects, and their studio bookings. `client` narrows it to one of their clients (the switcher).
+function clientHome(user: User, clientParam: string | undefined) {
+  const clients = myClients(user.email);
+  const selected = clients.find((c) => c.id === clientParam) ?? null;
+  const clientId = selected?.id ?? null;
+
+  const allDashboards = hasService(user, "projects") ? listDashboards(user) : [];
+  const inClient = clientId ? new Set((db.prepare("SELECT id FROM projects WHERE client_id = ?").all(clientId) as { id: string }[]).map((r) => r.id)) : null;
+  const dashboards = inClient ? allDashboards.filter((c) => inClient.has(c.id)) : allDashboards;
+  const reviewOn = hasService(user, "review");
+  const now = Date.now();
+  const reviewProjects: ReviewProject[] = reviewOn && dashboards.length === 0
+    ? listProjects(user, { filter: "active", sort: "name", clientId: clientId ?? undefined }).slice(0, 6).map((p) => ({ id: p.id, name: p.name, files: p.assets, updated: timeAgo(p.updatedAt, now) }))
+    : [];
+
+  const t = nowLocal();
+  const mine = bookingsForCustomer(user.email);
+  const confirmed = mine.filter((b) => b.status === "confirmed" && b.endAt >= t).reverse(); // soonest first
+  const tokens = new Map((confirmed.length ? db.prepare(`SELECT id, manage_token FROM studio_bookings WHERE booking_type = 'public' AND id IN (${confirmed.map(() => "?").join(",")})`).all(...confirmed.map((b) => b.id)) as { id: number; manage_token: string }[] : []).map((r) => [r.id, r.manage_token]));
+  const upcoming: NextSession[] = confirmed.map((b) => {
+    const token = tokens.get(b.id);
+    return { startAt: b.startAt, endAt: b.endAt, roomName: b.roomName, manageUrl: token ? `/booking/${token}` : null, calendarUrl: token ? `/api/booking/${token}/ics` : null };
+  });
+
+  const needs: Need[] = [
+    ...awaitingMyApproval(user, clientId).map((a) => ({ text: `Review and approve ${a.name} (${a.project})`, href: `/asset/${a.id}` })),
+    ...dashboards.filter((c) => c.ready > 0).map((c) => ({ text: `${c.ready} ${c.ready === 1 ? "file is" : "files are"} ready for your review in ${c.name}`, href: `/projects/${c.id}` })),
+    ...mine.filter((b) => b.status === "confirmed" && b.paymentFlag).map((b) => {
+      const token = tokens.get(b.id);
+      return { text: `Payment needed for your session on ${shortDay(b.startAt)}`, href: token ? `/booking/${token}` : "/bookings" };
+    }),
+  ];
+
+  // "since your last visit" is measured from the previous time this page was opened; opening it now resets that
+  const prev = homeSeenAt(user.email);
+  const changes = prev ? changesSince(user, prev, clientId) : null;
+  markHomeSeen(user.email);
+
+  const messageClients = [...clients.filter((c) => c.id === clientId), ...clients.filter((c) => c.id !== clientId)].map((c) => ({ id: c.id, name: c.name }));
+  return (
+    <>
+      <TopBar centerSearch brand="Lasting Media" />
+      <ClientHome greeting={greeting()} firstName={(user.name ?? "").trim().split(/\s+/)[0] ?? ""} needName={!(user.name ?? "").trim()} settingsHref="/settings"
+        switcher={clients} selected={clientId ?? ""} needs={needs}
+        changes={changes && { total: changes.total, items: changes.items }} lastOpened={lastOpened(user)}
+        projectsOn={hasService(user, "projects") || reviewOn} reviewOn={reviewOn} dashboards={dashboards} reviewProjects={reviewProjects}
+        upcoming={upcoming} bookingCount={mine.length} messageClients={messageClients} />
+    </>
+  );
+}
+
 export default async function Dashboard({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
   const user = await currentUser();
   if (!user) redirect("/login");
-  // a client whose account has no Review service has no projects to show; this becomes their portal home as modules arrive
-  // a client's projects (their stage, dates and deliverables) show on their home page; the team sees them on the Projects page
-  const dashboards = !user.owner && hasService(user, "projects") ? listDashboards(user) : [];
-  const projectsSection = (heading: string, empty: string) => (
-    <section className="csec">
-      <div className="csec-head"><h2 className="csec-name">{heading}</h2></div>
-      {dashboards.length === 0 ? <p className="badge" style={{ margin: 0 }}>{empty}</p> : <ProjectCards cards={dashboards} owner={false} />}
-    </section>
-  );
-  if (!hasService(user, "review")) {
-    if (hasService(user, "booking") && !hasService(user, "projects")) redirect("/bookings");
-    if (!hasService(user, "projects")) return (
-      <>
-        <TopBar brand="Lasting Media" />
-        <div className="content"><div className="page">
-          <h1>Welcome{user.name ? `, ${user.name}` : ""}</h1>
-          <p className="badge">Your account is set up. There is nothing switched on for you yet; your Lasting Media contact will add it here.</p>
-        </div></div>
-      </>
-    );
-    return (
-      <>
-        <TopBar brand="Lasting Media" />
-        <div className="content"><div className="page">
-          <h1>Welcome{user.name ? `, ${user.name}` : ""}</h1>
-          {projectsSection("Your projects", "Your projects will show up here as they're set up.")}
-        </div></div>
-      </>
-    );
-  }
   const sp = await searchParams;
+  // clients land on their home; the review list (the Projects item for review clients) is the same page with ?view=list
+  if (!user.owner && one(sp.view) !== "list") return clientHome(user, one(sp.client));
+  if (!hasService(user, "review")) redirect("/");
+
   // every value from the URL is checked against a whitelist before it is used
   const filter = (PROJECT_FILTERS.find((f) => f === one(sp.filter)) ?? "active") as ProjectFilter;
   const sort = (PROJECT_SORTS.find((s) => s === one(sp.sort)) ?? "name") as ProjectSort;
@@ -63,7 +102,6 @@ export default async function Dashboard({ searchParams }: { searchParams: Promis
       <TopBar centerSearch brand="Lasting Media" />
       <div className="content">
         <div className="page">
-          {!user.owner && hasService(user, "projects") && projectsSection("Your projects", "Your projects will show up here as they're set up.")}
           {user.owner && <ThumbBackfill images={pendingImageThumbs()} pdfs={pendingPdfThumbs()} />}
           <ProjectsView projects={projects} clients={listClients(user).map((c) => ({ id: c.id, name: c.name, internal: c.internal, archived: c.archived, projects: c.projects, people: c.people, logoUrl: c.logoUrl, clientType: c.clientType, services: clientServices(c.id).map((k) => SERVICES.find((s) => s.key === k)!.label), updatedAt: c.updatedAt, updated: timeAgo(c.updatedAt, now) }))} filter={filter} sort={sort} view={view} owner={user.owner} workspace={workspaceName()} />
         </div>

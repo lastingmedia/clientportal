@@ -184,6 +184,8 @@ function open() {
   if (!has("comments", "shape")) { db.exec("ALTER TABLE comments ADD COLUMN shape TEXT"); db.exec("ALTER TABLE comments ADD COLUMN path TEXT"); }
   if (!has("comments", "edited_at")) db.exec("ALTER TABLE comments ADD COLUMN edited_at INTEGER");
   db.exec("CREATE TABLE IF NOT EXISTS asset_seen (email TEXT NOT NULL, asset_id TEXT NOT NULL REFERENCES assets(id) ON DELETE CASCADE, seen_at INTEGER NOT NULL, PRIMARY KEY (email, asset_id))");
+  // messages a client sends the team from their home page (the team is also emailed)
+  db.exec("CREATE TABLE IF NOT EXISTS client_messages (id TEXT PRIMARY KEY, client_id TEXT NOT NULL REFERENCES clients(id) ON DELETE CASCADE, author_email TEXT NOT NULL, body TEXT NOT NULL, created_at INTEGER NOT NULL)");
   if (!has("users", "totp_secret")) {
     db.exec("ALTER TABLE users ADD COLUMN totp_secret TEXT");          // encrypted; set while setting up, active once totp_enabled = 1
     db.exec("ALTER TABLE users ADD COLUMN totp_enabled INTEGER NOT NULL DEFAULT 0");
@@ -410,6 +412,7 @@ function open() {
   // development only: emails that would have been sent are kept here so they can be read at /dev/mail instead of in the server's terminal
   db.exec(`CREATE TABLE IF NOT EXISTS dev_mail (id INTEGER PRIMARY KEY AUTOINCREMENT, to_addr TEXT NOT NULL, subject TEXT NOT NULL, body TEXT NOT NULL, extra TEXT, created_at INTEGER NOT NULL)`);
   if (!has("users", "phone")) db.exec("ALTER TABLE users ADD COLUMN phone TEXT"); // optional contact number, used to pre-fill the booking form
+  if (!has("users", "home_seen_at")) db.exec("ALTER TABLE users ADD COLUMN home_seen_at INTEGER"); // when the person last opened their home page, for "since your last visit"
   if (!has("users", "tour_done_at")) db.exec("ALTER TABLE users ADD COLUMN tour_done_at INTEGER"); // when the first-visit tour was finished or exited
   // marketing consent: opt-in only, recorded with when and where it was given
   if (!has("users", "marketing_opt_in")) {

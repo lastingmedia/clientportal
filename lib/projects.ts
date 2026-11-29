@@ -220,6 +220,14 @@ export function deletedAssets(projectId: string): AssetCard[] {
 }
 
 // ---- search -------------------------------------------------------------------------------------
+// Assets this person can see that also match an extra condition (the search page's filters). Same shape as search()'s assets.
+export function assetsWhere(user: User, extraSql: string, extraArgs: (string | number)[], limit = 48) {
+  const v = visible(user);
+  return (db
+    .prepare(`SELECT ${assetCols(user.owner)}, (SELECT name FROM projects p WHERE p.id = a.project_id) AS project, a.project_id AS projectId FROM assets a WHERE ${v.sql} AND (${extraSql}) ORDER BY a.updated_at DESC LIMIT ?`)
+    .all(...v.args, ...extraArgs, limit) as (RawAsset & { project: string; projectId: string })[]).map((r) => ({ ...finish(r), project: r.project, projectId: r.projectId }));
+}
+
 export function search(user: User, q: string, limit = 8) {
   const term = `%${likeEscape(q)}%`;
   const projects = listProjects(user, { q, filter: "all", sort: "name" }).slice(0, limit);
