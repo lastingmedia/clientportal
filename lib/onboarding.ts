@@ -23,7 +23,7 @@ export const STEPS: StepDef[] = [
       { key: "website", label: "Website", type: "text" },
       { key: "billing_email", label: "Billing email", type: "text", help: "Where invoices should go, if different from your sign-in email." },
       { key: "marketing", label: "Send me occasional news and offers from Lasting Media", type: "consent", help: "Optional. You can opt out at any time." },
-      { key: "lmp", label: "Also send me updates about The Lasting Press", type: "consent", help: "Optional. Tagged LMP on our list." },
+      { key: "lmp", label: "Also send me digital issues of [The Lasting Press](https://thelastingpress.com) on Monday's so I can stay up to date with the creator economy and tech news.", type: "consent", help: "Optional. Tagged LMP on our list." },
     ] },
   { key: "brand", service: "core", kind: "form", title: "Your brand", description: "Links to your logos and guidelines so our work matches your brand.",
     fields: [

@@ -5,6 +5,15 @@ import type { Field } from "@/lib/onboarding";
 import { Icon } from "./icons";
 import { DayCalendar } from "./booking-flow";
 
+// A label may link a phrase with [words](https://…); this shows it as a real link.
+function Label({ text }: { text: string }) {
+  const parts = text.split(/(\[[^\]]+\]\(https?:\/\/[^\s)]+\))/g);
+  return <>{parts.map((p, i) => {
+    const m = p.match(/^\[([^\]]+)\]\((https?:\/\/[^\s)]+)\)$/);
+    return m ? <a key={i} href={m[2]} target="_blank" rel="noopener noreferrer" style={{ color: "inherit", textDecoration: "underline" }}>{m[1]}</a> : <span key={i}>{p}</span>;
+  })}</>;
+}
+
 // After a client saves: if nothing is left for them to fill in, take them to the home page. Otherwise just refresh this page.
 async function afterClientSave(router: ReturnType<typeof useRouter>) {
   const d = await fetch("/api/me/setup", { cache: "no-store" }).then((r) => (r.ok ? r.json() : null)).catch(() => null);
@@ -140,7 +149,7 @@ export default function OnboardingView({ clientId, steps, admin }: { clientId: s
                     return (
                       <label key={f.key} style={{ display: "flex", gap: 8, alignItems: "flex-start", fontSize: 13 }}>
                         <input type="checkbox" checked={mine[f.key] === true} onChange={(e) => set(s.key, f.key, e.target.checked)} style={{ marginTop: 3 }} />
-                        <span>{f.label}{f.help && <span className="badge" style={{ display: "block" }}>{f.help}</span>}</span>
+                        <span><Label text={f.label} />{f.help && <span className="badge" style={{ display: "block" }}>{f.help}</span>}</span>
                       </label>
                     );
                   }

@@ -6,8 +6,14 @@ export const dynamic = "force-dynamic";
 import PwaRegister from "@/components/pwa-register";
 import { getSetting } from "@/lib/settings";
 
-export const generateMetadata = () => ({ title: getSetting("workspace_name") || "Review", appleWebApp: { capable: true, title: "Lasting Media", statusBarStyle: "black" as const } });
+// A single mid-grey tab icon: it reads on both light and dark browser tabs.
+export const generateMetadata = () => ({
+  title: getSetting("workspace_name") || "Review",
+  appleWebApp: { capable: true, title: "Lasting Media", statusBarStyle: "black" as const },
+  icons: { icon: [{ url: "/icons/favicon-grey-v3.png", type: "image/png" }] },
+});
 export const viewport = { themeColor: "#000000" };
+
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
