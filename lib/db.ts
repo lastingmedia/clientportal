@@ -421,6 +421,7 @@ function open() {
   // development only: emails that would have been sent are kept here so they can be read at /dev/mail instead of in the server's terminal
   db.exec(`CREATE TABLE IF NOT EXISTS dev_mail (id INTEGER PRIMARY KEY AUTOINCREMENT, to_addr TEXT NOT NULL, subject TEXT NOT NULL, body TEXT NOT NULL, extra TEXT, created_at INTEGER NOT NULL)`);
   if (!has("users", "phone")) db.exec("ALTER TABLE users ADD COLUMN phone TEXT"); // optional contact number, used to pre-fill the booking form
+  if (!has("clients", "showcase")) db.exec("ALTER TABLE clients ADD COLUMN showcase TEXT"); // the services we give this client, as a JSON list of keys from lib/clients.ts SHOWCASE
   if (!has("users", "home_seen_at")) db.exec("ALTER TABLE users ADD COLUMN home_seen_at INTEGER"); // when the person last opened their home page, for "since your last visit"
   if (!has("users", "tour_done_at")) db.exec("ALTER TABLE users ADD COLUMN tour_done_at INTEGER"); // when the first-visit tour was finished or exited
   // marketing consent: opt-in only, recorded with when and where it was given

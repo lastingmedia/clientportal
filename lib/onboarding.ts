@@ -1,9 +1,13 @@
 import { db } from "./db";
 import { syncMailchimp } from "./mailchimp";
+import { updateClient } from "./clients";
 import type { User } from "./auth";
 import { clientServices, type ServiceKey } from "./services";
 import { setMarketingConsent } from "./users";
 import { recordAlert } from "./alerts";
+import { sendMail } from "./mail";
+import { baseUrl } from "./notify";
+import { log } from "./log";
 
 // Onboarding is a checklist per client, generated from what the client has: a core set of steps for everyone, plus the
 // steps of each service switched on for them (turn a service on and its steps appear; off and they hide, answers kept).
@@ -57,11 +61,16 @@ const parse = (s: string | null): Record<string, string | boolean> => {
   try { const v = JSON.parse(s ?? "{}"); return v && typeof v === "object" && !Array.isArray(v) ? v : {}; } catch { return {}; }
 };
 
+const clientName = (clientId: string): string | null => (db.prepare("SELECT name FROM clients WHERE id = ?").get(clientId) as { name: string } | undefined)?.name ?? null;
+
 export function onboardingFor(clientId: string): Onboarding {
   const rows = new Map((db.prepare("SELECT step_key, status, answers, completed_at, completed_by FROM onboarding_steps WHERE client_id = ?").all(clientId) as Row[]).map((r) => [r.step_key, r]));
   const steps = applicableSteps(clientId).map((d): StepState => {
     const r = rows.get(d.key);
-    return { ...d, status: r?.status === "done" ? "done" : "pending", answers: parse(r?.answers ?? null), completedAt: r?.completed_at ?? null, completedBy: r?.completed_by ?? null };
+    const answers = parse(r?.answers ?? null);
+    // the company name is the client's name: one value, shown here and on the client everywhere else
+    if (d.key === "contact") answers.company = clientName(clientId) ?? answers.company ?? "";
+    return { ...d, status: r?.status === "done" ? "done" : "pending", answers, completedAt: r?.completed_at ?? null, completedBy: r?.completed_by ?? null };
   });
   return { steps, done: steps.filter((s) => s.status === "done").length, total: steps.length };
 }
@@ -102,8 +111,11 @@ export function saveStep(user: User, clientId: string, key: string, input: { ans
   if (user.owner) {
     if (input.answers !== undefined && def.kind !== "form") return { error: "Our team takes care of this step", status: 403 };
     if (input.answers === undefined && done === undefined) return { error: "Send answers or done", status: 400 };
-    if (def.kind === "form" && done) return { error: "Only the client can complete this step", status: 403 };
     if (input.answers !== undefined) answers = readAnswers(input.answers); // the team can correct a client's answers
+    if (done === true) {
+      const missing = (def.fields ?? []).filter((f) => f.required && f.type !== "consent" && f.type !== "logo" && !String(answers[f.key] ?? "").trim());
+      if (missing.length) return { error: `Please fill in: ${missing.map((f) => f.label).join(", ")}`, status: 400 };
+    }
     if (done !== undefined) { status = done ? "done" : "pending"; at = done ? now : null; by = done ? user.email : null; }
   } else {
     if (def.kind === "team") return { error: "Our team takes care of this step", status: 403 };
@@ -119,10 +131,26 @@ export function saveStep(user: User, clientId: string, key: string, input: { ans
     }
     if (done === true && status !== "done") { status = "done"; at = now; by = user.email; justCompleted = true; }
   }
+  // saving the company name renames the client, so it's the same name everywhere
+  if (def.key === "contact" && typeof answers.company === "string" && answers.company.trim() && answers.company.trim() !== clientName(clientId)) {
+    const r = updateClient(clientId, { name: answers.company });
+    if ("error" in r) return { error: r.error, status: r.status };
+    answers.company = answers.company.trim();
+  }
   db.prepare(
     `INSERT INTO onboarding_steps (client_id, step_key, status, answers, completed_at, completed_by, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?)
      ON CONFLICT(client_id, step_key) DO UPDATE SET status = excluded.status, answers = excluded.answers, completed_at = excluded.completed_at, completed_by = excluded.completed_by, updated_at = excluded.updated_at`,
   ).run(clientId, key, status, JSON.stringify(answers), at, by, now);
+  if (justCompleted && !user.owner && def.kind === "form") {
+    // the client finished everything they had to fill in: confirm it to them
+    const left = onboardingFor(clientId).steps.filter((s) => s.kind === "form" && s.status !== "done").length;
+    if (left === 0) {
+      const base = baseUrl() ?? "";
+      const who = (db.prepare("SELECT name FROM clients WHERE id = ?").get(clientId) as { name: string } | undefined)?.name ?? "your company";
+      void sendMail(user.email, "Congratulations, your onboarding is complete", `Congratulations! You've completed the onboarding for ${who}.\n\nYour details, brand and approvals are all saved, and our team has them. You can change any of them later from your portal.\n\nThank you. We look forward to working with you.`,
+        { cta: { label: "Go to your portal", url: `${base}/` } }).catch((e) => log.error("congratulations email failed", e));
+    }
+  }
   if (justCompleted) {
     // tell the team: a step was finished, or it was the last one the client had to fill in
     const left = onboardingFor(clientId).steps.filter((s) => s.kind === "form" && s.status !== "done").length;

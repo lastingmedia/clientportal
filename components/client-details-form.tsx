@@ -1,0 +1,76 @@
+"use client";
+import { useRouter } from "next/navigation";
+import { useState } from "react";
+
+const CLIENT_TYPES = ["Retainer", "Project", "Studio"];
+const SERVICE_LIST = ["Studio Production", "Media Post-Production", "Social Media Development", "YouTube Development", "Creator Representation"];
+
+export type ClientDetails = { id: string; name: string; notes: string | null; clientType?: string; logoUrl?: string | null; showcase?: string[] };
+
+// A client's details (logo, name, type and team notes), edited on the client's settings page.
+export default function ClientDetailsForm({ client }: { client: ClientDetails }) {
+  const router = useRouter();
+  const [name, setName] = useState(client.name);
+  const [notes, setNotes] = useState(client.notes ?? "");
+  const [clientType, setClientType] = useState(client.clientType ?? "");
+  const [showcase, setShowcase] = useState<string[]>(client.showcase ?? []);
+  const [file, setFile] = useState<File | null>(null);
+  const [removeLogo, setRemoveLogo] = useState(false);
+  const [err, setErr] = useState("");
+  const [saved, setSaved] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const preview = file ? URL.createObjectURL(file) : removeLogo ? null : client.logoUrl ?? null;
+
+  async function save(e: React.FormEvent) {
+    e.preventDefault();
+    setBusy(true); setErr(""); setSaved(false);
+    const r = await fetch(`/api/clients/${client.id}`, { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ name, notes, clientType, showcase }) });
+    const d = await r.json().catch(() => ({}));
+    if (!r.ok) { setErr(d.error ?? "Couldn't save"); setBusy(false); return; }
+    if (file) {
+      const f = new FormData();
+      f.append("file", file);
+      const u = await fetch(`/api/clients/${client.id}/logo`, { method: "POST", body: f });
+      if (!u.ok) { const x = await u.json().catch(() => ({})); setErr(`Saved, but the logo wasn't uploaded: ${x.error ?? "try again"}`); setBusy(false); router.refresh(); return; }
+      setFile(null);
+    } else if (removeLogo && client.logoUrl) {
+      await fetch(`/api/clients/${client.id}/logo`, { method: "DELETE" });
+      setRemoveLogo(false);
+    }
+    setBusy(false); setSaved(true); router.refresh();
+  }
+
+  return (
+    <form onSubmit={save} className="csec home-panel" style={{ maxWidth: 720 }}>
+      <div className="csec-head"><h2 className="csec-name">Details</h2>{saved && <span className="badge" role="status">Saved</span>}</div>
+      <div style={{ display: "grid", gap: 14 }}>
+        <div className="field"><span>Logo <span className="badge">(shown as the client&apos;s cover)</span></span>
+          <div style={{ display: "flex", alignItems: "center", gap: 12 }}>
+            <span className="logo-prev">{/* eslint-disable-next-line @next/next/no-img-element */}{preview ? <img src={preview} alt="" /> : <span className="badge">None</span>}</span>
+            <label className="btn-like"><input type="file" accept="image/png,image/jpeg,image/webp,image/gif,image/svg+xml" hidden onChange={(e) => { setFile(e.target.files?.[0] ?? null); setRemoveLogo(false); }} />{preview ? "Replace" : "Upload logo"}</label>
+            {preview && <button type="button" className="linkbtn" onClick={() => { setFile(null); setRemoveLogo(true); }}>Remove</button>}
+          </div>
+        </div>
+        <label className="field"><span>Client name</span><input value={name} maxLength={120} onChange={(e) => setName(e.target.value)} placeholder="e.g. Acme Co." /></label>
+        <label className="field"><span>Client type <span className="badge">(optional)</span></span>
+          <select value={clientType} onChange={(e) => setClientType(e.target.value)}>
+            <option value="">Not set</option>
+            {[...CLIENT_TYPES, ...(clientType && !CLIENT_TYPES.includes(clientType) ? [clientType] : [])].map((t) => <option key={t} value={t}>{t}</option>)}
+          </select>
+        </label>
+        <fieldset style={{ border: 0, padding: 0, margin: 0, display: "grid", gap: 8 }}>
+          <legend style={{ marginBottom: 6 }}>Services we provide <span className="badge">(shown on the client&apos;s profile)</span></legend>
+          {SERVICE_LIST.map((x) => (
+            <label key={x} style={{ display: "flex", gap: 8, alignItems: "center", fontSize: 14 }}>
+              <input type="checkbox" checked={showcase.includes(x)} onChange={(e) => setShowcase((v) => e.target.checked ? [...v, x] : v.filter((y) => y !== x))} />
+              {x}
+            </label>
+          ))}
+        </fieldset>
+        <label className="field"><span>Notes <span className="badge">(optional, only the team sees these)</span></span><textarea rows={3} value={notes} maxLength={2000} onChange={(e) => setNotes(e.target.value)} placeholder="Billing contact, preferences…" /></label>
+        {err && <span className="err" role="alert">{err}</span>}
+        <div><button className="primary" disabled={!name.trim() || busy}>{busy ? "Saving…" : "Save details"}</button></div>
+      </div>
+    </form>
+  );
+}

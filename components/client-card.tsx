@@ -18,7 +18,7 @@ export default function ClientCard({ c, items }: { c: ClientCardData; items: Men
         <span className="ccard-text">
           <strong>{c.name}{c.archived && <span className="pill" style={{ marginLeft: 8 }}>Archived</span>}</strong>
           <span>{c.internal ? "Team only" : `Client Type: ${c.clientType || "\u2014"}`}</span>
-          {!c.internal && <span>Services Provided: {c.services.join(", ")}</span>}
+          {!c.internal && <span style={{ fontSize: 12, fontStyle: "italic" }}>Services Provided: {c.services.join(", ")}</span>}
         </span>
       </Link>
       <span className="ccard-menu"><Menu align="right" label={`Actions for ${c.name}`} trigger={<span className="icon-btn" style={{ pointerEvents: "none" }}><Icon name="dots" size={18} /></span>} items={items} /></span>

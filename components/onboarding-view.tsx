@@ -8,7 +8,7 @@ import { DayCalendar } from "./booking-flow";
 // After a client saves: if nothing is left for them to fill in, take them to the home page. Otherwise just refresh this page.
 async function afterClientSave(router: ReturnType<typeof useRouter>) {
   const d = await fetch("/api/me/setup", { cache: "no-store" }).then((r) => (r.ok ? r.json() : null)).catch(() => null);
-  if (d && d.pending === 0) router.replace("/");
+  if (d && d.pending === 0) window.location.assign("/");
   else router.refresh();
 }
 
@@ -155,12 +155,19 @@ export default function OnboardingView({ clientId, steps, admin }: { clientId: s
                   );
                 })}
                 <div style={{ display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap" }}>
-                  {admin || done
-                    ? <button className="primary" disabled={busy === s.key} onClick={() => save(s, { answers: mine }, "Saved")}>Save changes</button>
-                    : <>
-                        <button className="primary" disabled={busy === s.key} onClick={() => save(s, { answers: mine, done: true }, "Completed")}>Mark complete</button>
-                        <button disabled={busy === s.key} onClick={() => save(s, { answers: mine }, "Saved")}>Save for later</button>
-                      </>}
+                  {admin
+                    ? <>
+                        <button className="primary" disabled={busy === s.key} onClick={() => save(s, { answers: mine }, "Saved")}>Save changes</button>
+                        {done
+                          ? <button disabled={busy === s.key} onClick={() => save(s, { done: false }, "Reopened")}>Reopen</button>
+                          : <button disabled={busy === s.key} onClick={() => save(s, { answers: mine, done: true }, "Marked complete")}>Mark complete</button>}
+                      </>
+                    : done
+                      ? <button className="primary" disabled={busy === s.key} onClick={() => save(s, { answers: mine }, "Saved")}>Save changes</button>
+                      : <>
+                          <button className="primary" disabled={busy === s.key} onClick={() => save(s, { answers: mine, done: true }, "Completed")}>Mark complete</button>
+                          <button disabled={busy === s.key} onClick={() => save(s, { answers: mine }, "Saved")}>Save for later</button>
+                        </>}
                     {saved.startsWith(`${s.key}:`) && saved.length > s.key.length + 1 && <span className="badge" role="status">{saved.slice(s.key.length + 1)}</span>}
                 </div>
               </div>

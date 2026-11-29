@@ -16,7 +16,13 @@ const nm = (s: unknown) => (typeof s === "string" ? s.replace(/\s+/g, " ").trim(
 const okName = (n: string) => n.length >= 1 && n.length <= 120;
 const clean = (s: unknown, max: number) => (typeof s === "string" ? s.replace(/\s+/g, " ").trim().slice(0, max) : "");
 
-export type ClientRow = { id: string; name: string; internal: boolean; archived: boolean; notes: string | null; clientType: string; projects: number; people: number; updatedAt: number; logoUrl: string | null };
+// The services we give a client, shown on their details. Each is a key here and a label for people to read.
+export const SHOWCASE = ["Studio Production", "Media Post-Production", "Social Media Development", "YouTube Development", "Creator Representation"] as const;
+export const showcaseOf = (raw: string | null | undefined): string[] => {
+  try { const v = JSON.parse(raw ?? "[]"); return Array.isArray(v) ? v.filter((x): x is string => (SHOWCASE as readonly string[]).includes(x)) : []; } catch { return []; }
+};
+
+export type ClientRow = { id: string; name: string; internal: boolean; archived: boolean; notes: string | null; clientType: string; showcase: string[]; projects: number; people: number; updatedAt: number; logoUrl: string | null };
 
 export function internalClientId(): string {
   const r = db.prepare("SELECT id FROM clients WHERE internal = 1 ORDER BY created_at LIMIT 1").get() as { id: string } | undefined;
@@ -27,7 +33,7 @@ export function internalClientId(): string {
 }
 
 const rowOf = (r: { id: string; name: string; internal: number; archived: number; notes: string | null; client_type?: string | null; updated_at: number; logo: string | null }): ClientRow => ({
-  id: r.id, name: r.name, internal: !!r.internal, archived: !!r.archived, notes: r.notes, clientType: r.client_type ?? "", logoUrl: r.logo ? `/api/clients/${r.id}/logo?v=${r.logo.slice(0, 8)}` : null,
+  id: r.id, name: r.name, internal: !!r.internal, archived: !!r.archived, notes: r.notes, clientType: r.client_type ?? "", showcase: showcaseOf((r as { showcase?: string | null }).showcase), logoUrl: r.logo ? `/api/clients/${r.id}/logo?v=${r.logo.slice(0, 8)}` : null,
   updatedAt: Math.max(r.updated_at, (db.prepare("SELECT MAX(updated_at) AS u FROM projects WHERE client_id = ?").get(r.id) as { u: number | null }).u ?? 0),
   projects: (db.prepare("SELECT COUNT(*) AS n FROM projects WHERE client_id = ?").get(r.id) as { n: number }).n,
   people: (db.prepare("SELECT COUNT(*) AS n FROM client_members WHERE client_id = ?").get(r.id) as { n: number }).n,
@@ -64,7 +70,7 @@ export function createClient(name: unknown, by: string, notes?: unknown, clientT
   return id;
 }
 
-export function updateClient(id: string, patch: { name?: unknown; notes?: unknown; clientType?: unknown; archived?: unknown; services?: unknown }): { ok: true } | { error: string; status: number } {
+export function updateClient(id: string, patch: { name?: unknown; notes?: unknown; clientType?: unknown; archived?: unknown; services?: unknown; showcase?: unknown }): { ok: true } | { error: string; status: number } {
   const c = db.prepare("SELECT internal FROM clients WHERE id = ?").get(id) as { internal: number } | undefined;
   if (!c) return { error: "not found", status: 404 };
   if (patch.services !== undefined) {
@@ -74,6 +80,10 @@ export function updateClient(id: string, patch: { name?: unknown; notes?: unknow
     syncScopedShares(); // switching Review on or off grants or withdraws the client's access to its files
   }
   if (patch.clientType !== undefined) db.prepare("UPDATE clients SET client_type = ? WHERE id = ?").run(clean(patch.clientType, 40), id);
+  if (patch.showcase !== undefined) {
+    const keep = (Array.isArray(patch.showcase) ? patch.showcase : []).filter((x): x is string => typeof x === "string" && (SHOWCASE as readonly string[]).includes(x));
+    db.prepare("UPDATE clients SET showcase = ? WHERE id = ?").run(JSON.stringify([...new Set(keep)]), id);
+  }
   if (patch.name !== undefined) {
     const n = nm(patch.name);
     if (!okName(n)) return { error: "Give the client a name (up to 120 characters)", status: 400 };
@@ -131,7 +141,8 @@ export function clientMembers(clientId: string): ClientPerson[] {
   });
 }
 
-export async function addClientMembers(base: string | null, clientId: string, emails: string[], by: string, byName: string): Promise<{ added: string[]; skipped: string[] }> {
+// `onboarding`: a new client's first contact. The invitation is the welcome to set up their portal (and walks them through onboarding).
+export async function addClientMembers(base: string | null, clientId: string, emails: string[], by: string, byName: string, opts: { onboarding?: boolean } = {}): Promise<{ added: string[]; skipped: string[] }> {
   const c = db.prepare("SELECT name, internal FROM clients WHERE id = ?").get(clientId) as { name: string; internal: number };
   if (c.internal) return { added: [], skipped: emails };
   const sid = accessShare(clientId, by);
@@ -148,10 +159,14 @@ export async function addClientMembers(base: string | null, clientId: string, em
     await Promise.all(added.map(async (to) => {
       const acct = accountFor(to);
       const setup = acct && !acct.password_hash ? issueLink(base, to, "invite") : null;
-      const text = setup
-        ? `${byName} gave you access to ${c.name}'s projects.\n\nFirst, set your password (the link works once and expires in 7 days):\n\n${setup}\n\nThen open your projects: ${base}/`
-        : `${byName} gave you access to ${c.name}'s projects.\n\nOpen them: ${base}/\n\nSign in with this email address (${to}) and your password.`;
-      await sendMail(to, `${byName} gave you access to ${c.name}`, text, { cta: setup ? { label: "Set your password", url: setup } : { label: "Open your projects", url: `${base}/` } }).catch((e) => log.error("client mail failed", e));
+      const welcome = opts.onboarding;
+      const text = welcome
+        ? `Welcome to Lasting Media!\n\nWe've set up your portal for ${c.name}.\n\nFirst, set your password (the link works once and expires in 7 days): [Click Here](${setup ?? `${base}/`})\n\nThen you'll be guided through a few short steps: your details, your brand, and who gives final approval. It takes about ten minutes, and you can save as you go.`
+        : setup
+          ? `${byName} gave you access to ${c.name}'s projects.\n\nFirst, set your password (the link works once and expires in 7 days):\n\n${setup}\n\nThen open your projects: ${base}/`
+          : `${byName} gave you access to ${c.name}'s projects.\n\nOpen them: ${base}/\n\nSign in with this email address (${to}) and your password.`;
+      const subject = welcome ? `Set up your ${c.name} portal at Lasting Media` : `${byName} gave you access to ${c.name}`;
+      await sendMail(to, subject, text, welcome ? {} : { cta: setup ? { label: "Set your password", url: setup } : { label: "Open your projects", url: `${base}/` } }).catch((e) => log.error("client mail failed", e));
     }));
   }
   return { added, skipped };

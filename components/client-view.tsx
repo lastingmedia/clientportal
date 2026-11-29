@@ -3,7 +3,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import Avatar from "./avatar";
-import ClientDialog from "./client-dialog";
+import ClientDetailsForm from "./client-details-form";
 import { Icon } from "./icons";
 import type { BookingView } from "@/lib/studio/bookings";
 import Menu from "./menu";
@@ -20,7 +20,7 @@ const parse = (s: string) => s.split(/[\s,;]+/).filter(Boolean);
 type Service = { key: string; label: string; description: string; built: boolean; on: boolean };
 export default function ClientView({ client, services, onboarding, members, projects, others, mode = "overview", bookings = [] }: { mode?: "overview" | "settings"; bookings?: BookingView[]; client: Client; services: Service[]; onboarding: { steps: StepView[]; done: number; total: number }; members: Person[]; projects: P[]; others: ClientOption[] }) {
   const router = useRouter();
-  const [dialog, setDialog] = useState<null | "edit" | "project" | { edit: P } | "delete">(null);
+  const [dialog, setDialog] = useState<null | "project" | { edit: P } | "delete">(null);
   const [emails, setEmails] = useState("");
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState("");
@@ -58,11 +58,11 @@ export default function ClientView({ client, services, onboarding, members, proj
         ) : (
           <>
             <Link href={`/client/${client.id}`} className="btn-like btn-ico">&larr; Overview</Link>
-            <button className="btn-ico" onClick={() => setDialog("edit")}><Icon name="edit" size={16} />Edit details</button>
           </>
         )}
       </div>
 
+      {mode === "settings" && <ClientDetailsForm client={client} />}
       {mode === "settings" && !client.internal && (
         <section id="services" className="csec">
           <div className="csec-head"><h2 className="csec-name">Services</h2><span className="badge">What {client.name}&apos;s people can use. Switching Review off hides all of its files from them.</span></div>
@@ -157,7 +157,6 @@ export default function ClientView({ client, services, onboarding, members, proj
         </div>
       )}
 
-      {dialog === "edit" && <ClientDialog client={client} onClose={() => setDialog(null)} />}
       {dialog === "project" && <ProjectDetailsDialog defaultClientId={client.id} clients={others} onClose={() => setDialog(null)} />}
       {dialog && typeof dialog === "object" && <ProjectDetailsDialog project={{ id: dialog.edit.id, name: dialog.edit.name, clientId: dialog.edit.clientId, description: dialog.edit.description }} clients={others} onClose={() => setDialog(null)} />}
       {dialog === "delete" && (
