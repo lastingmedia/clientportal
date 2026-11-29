@@ -7,6 +7,8 @@ import { onboardingPending } from "@/lib/onboarding";
 import { studioRole } from "@/lib/studio/access";
 import { checkHeartbeat } from "@/lib/studio/heartbeat";
 import { studioPaused } from "@/lib/studio/live";
+import { tourSeen, tourSteps } from "@/lib/tour";
+import Tour from "@/components/tour";
 
 // Everything behind sign-in shares this frame: the navigation rail on the left, the page on the right.
 export default async function AppLayout({ children }: { children: React.ReactNode }) {
@@ -14,15 +16,18 @@ export default async function AppLayout({ children }: { children: React.ReactNod
   // each page redirects itself (keeping its own address as the post-login destination), so just render through
   if (!user) return <>{children}</>;
   const pending = onboardingPending(user);
+  const services = userServices(user);
+  const studio = studioRole(user);
   const jobs = user.admin ? checkHeartbeat() : null; // also emails the team once if the scheduled jobs have stopped
+  const steps = tourSteps({ owner: user.owner, studio: studio === "admin", review: services.includes("review"), projects: services.includes("projects"), pending });
   return (
     <div className="app">
-      <Rail email={user.email} owner={user.owner} role={user.admin ? "Admin" : user.owner ? "Team member" : "Client"} initial={(user.email[0] ?? "?").toUpperCase()} avatarUrl={user.avatarUrl} services={userServices(user)} studio={studioRole(user)} />
+      <Rail email={user.email} owner={user.owner} role={user.admin ? "Admin" : user.owner ? "Team member" : "Client"} initial={(user.email[0] ?? "?").toUpperCase()} avatarUrl={user.avatarUrl} services={services} studio={studio} pending={pending} />
+      <Tour steps={steps} autoStart={!tourSeen(user.email)} />
       <div className="main">
         {user.owner && !user.twoFactor && requireTeam2fa() && <div className="banner">Your team asks everyone to use two-factor sign-in. <Link href="/settings">Set it up in Settings</Link></div>}
         {jobs && <div className="banner" style={{ background: "rgba(229,72,77,0.16)" }}>Studio scheduled jobs have not run for {Math.round(jobs.silentMs / 3600_000)} hours, so reminders and balance charges are not going out. <Link href="/studio/setup">Details</Link></div>}
         {user.admin && studioPaused() && <div className="banner">Studio booking is paused: data was imported and nothing is being charged, reminded or synced yet. <Link href="/studio/import">Review and go live</Link></div>}
-        {pending > 0 && <div className="banner">Finish setting up your account: {pending} {pending === 1 ? "step" : "steps"} left. <Link href="/onboarding">Continue</Link></div>}
         {children}
       </div>
     </div>

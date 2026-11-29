@@ -513,3 +513,16 @@ button.rail-btn svg { flex: none; }
 .vscrub i { position: absolute; left: 0; top: 9px; height: 4px; border-radius: 2px; background: var(--accent); pointer-events: none; }
 .vscrub b { position: absolute; top: 3px; width: 8px; height: 16px; margin-left: -4px; border-radius: 3px; background: var(--danger); box-shadow: 0 0 0 1px var(--panel); } .vscrub b.done { background: var(--ok); } .vscrub b.sel { background: #fff; }
 .tag.tc { cursor: pointer; border: 0; background: var(--panel-3); font-variant-numeric: tabular-nums; } .tag.tc:hover { background: var(--accent); color: #fff; } .tc-now { font-variant-numeric: tabular-nums; }
+
+/* First-visit tour: a dimmed page, a spotlight on the part of the app being explained, and a card with Back / Next / Exit */
+.tour { position: fixed; inset: 0; z-index: 100; }
+.tour-shade { position: fixed; inset: 0; background: rgba(0, 0, 0, 0.6); }
+.tour-spot { position: fixed; border-radius: 14px; box-shadow: 0 0 0 9999px rgba(0, 0, 0, 0.6); pointer-events: none; transition: left 0.2s, top 0.2s, width 0.2s, height 0.2s; }
+.tour-card { position: fixed; background: var(--panel); border: 1px solid var(--line-2); border-radius: 14px; box-shadow: var(--shadow); padding: 18px 18px 14px; color: var(--text); }
+.tour-count { font-size: 12px; color: var(--faint); margin-bottom: 6px; }
+.tour-title { font-size: 17px; font-weight: 600; margin: 0 0 8px; }
+.tour-body { font-size: 14px; line-height: 1.5; color: var(--dim); margin: 0 0 14px; }
+.tour-dots { display: flex; gap: 6px; margin-bottom: 12px; }
+.tour-dots i { width: 6px; height: 6px; border-radius: 99px; background: var(--line-2); }
+.tour-dots i.on { background: var(--accent); }
+.tour-nav { display: flex; align-items: center; gap: 8px; }

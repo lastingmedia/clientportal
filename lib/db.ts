@@ -410,6 +410,7 @@ function open() {
   // development only: emails that would have been sent are kept here so they can be read at /dev/mail instead of in the server's terminal
   db.exec(`CREATE TABLE IF NOT EXISTS dev_mail (id INTEGER PRIMARY KEY AUTOINCREMENT, to_addr TEXT NOT NULL, subject TEXT NOT NULL, body TEXT NOT NULL, extra TEXT, created_at INTEGER NOT NULL)`);
   if (!has("users", "phone")) db.exec("ALTER TABLE users ADD COLUMN phone TEXT"); // optional contact number, used to pre-fill the booking form
+  if (!has("users", "tour_done_at")) db.exec("ALTER TABLE users ADD COLUMN tour_done_at INTEGER"); // when the first-visit tour was finished or exited
   // marketing consent: opt-in only, recorded with when and where it was given
   if (!has("users", "marketing_opt_in")) {
     db.exec("ALTER TABLE users ADD COLUMN marketing_opt_in INTEGER NOT NULL DEFAULT 0");

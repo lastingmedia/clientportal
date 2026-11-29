@@ -8,12 +8,13 @@ import Menu from "./menu";
 
 // The slim dark navigation rail down the left edge (as in Frame.io).
 // Top: Home, Projects, Studio Bookings, Search. Bottom: Notifications, Help, and the user menu (account settings, sign out).
-export default function Rail({ email, owner, role, initial, avatarUrl, services, studio }: { email: string; owner: boolean; role: string; initial: string; avatarUrl?: string | null; services: string[]; studio: "admin" | null }) {
+export default function Rail({ email, owner, role, initial, avatarUrl, services, studio, pending = 0 }: { email: string; owner: boolean; role: string; initial: string; avatarUrl?: string | null; services: string[]; studio: "admin" | null; pending?: number }) {
   const path = usePathname();
   const listView = useSearchParams().get("view") === "list";
   const review = services.includes("review"); // the team always has it
+  // data-tour names the part of the rail the first-visit tour points at ("Studio bookings" is "studio")
   const item = (href: string, icon: IconName, label: string, active: boolean) => (
-    <Link href={href} className={`rail-btn ${active ? "on" : ""}`} aria-label={label} title={label} aria-current={active ? "page" : undefined}>
+    <Link href={href} className={`rail-btn ${active ? "on" : ""}`} aria-label={label} title={label} aria-current={active ? "page" : undefined} data-tour={label.toLowerCase().split(" ")[0]}>
       <Icon name={icon} size={22} />
     </Link>
   );
@@ -30,18 +31,22 @@ export default function Rail({ email, owner, role, initial, avatarUrl, services,
         {review && item("/search", "search", "Search", path.startsWith("/search"))}
       </div>
       <div className="rail-bottom">
-        <Bell />
+        <div data-tour="notifications"><Bell /></div>
         {item("/help", "help", "Help", path.startsWith("/help"))}
-        <Menu align="left" label="Account" trigger={avatarUrl ? <Avatar url={avatarUrl} name={email} size={40} /> : <span className="avatar" aria-hidden>{initial}</span>}
-          items={[
-            { label: email, icon: "user", onSelect: () => {}, disabled: true },
-            { label: role, icon: "star", onSelect: () => {}, disabled: true },
-            { divider: true },
-            { label: "Account settings", icon: "settings", onSelect: () => { window.location.href = "/settings"; } },
-            ...(owner ? [{ label: "Team & clients", icon: "users" as const, onSelect: () => { window.location.href = "/settings/people"; } }] : []),
-            { divider: true },
-            { label: "Sign out", icon: "signout", onSelect: async () => { await fetch("/api/auth/logout", { method: "POST" }); window.location.href = "/login"; } },
-          ]} />
+        <div data-tour="account">
+          <Menu align="left" label="Account" trigger={avatarUrl ? <Avatar url={avatarUrl} name={email} size={40} /> : <span className="avatar" aria-hidden>{initial}</span>}
+            items={[
+              { label: email, icon: "user", onSelect: () => {}, disabled: true },
+              { label: role, icon: "star", onSelect: () => {}, disabled: true },
+              { divider: true },
+              { label: "Account settings", icon: "settings", onSelect: () => { window.location.href = "/settings"; } },
+              ...(owner ? [{ label: "Team & clients", icon: "users" as const, onSelect: () => { window.location.href = "/settings/people"; } }] : []),
+              ...(pending > 0 ? [{ label: "Getting started", icon: "list" as const, onSelect: () => { window.location.href = "/onboarding"; } }] : []),
+              { label: "Take the tour", icon: "help", onSelect: () => { window.dispatchEvent(new Event("lmb-tour")); } },
+              { divider: true },
+              { label: "Sign out", icon: "signout", onSelect: async () => { await fetch("/api/auth/logout", { method: "POST" }); window.location.href = "/login"; } },
+            ]} />
+        </div>
       </div>
     </nav>
   );
