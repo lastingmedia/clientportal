@@ -122,7 +122,7 @@ export function saveStep(user: User, clientId: string, key: string, input: { ans
     if (done === false) return { error: "Ask the team to reopen this step", status: 403 };
     if (input.answers !== undefined) {
       answers = readAnswers(input.answers);
-      if (def.key === "contact") void syncMailchimp(user.email, { marketing: answers.marketing === true, lmp: answers.lmp === true, name: String(answers.company ?? "") });
+      if (def.key === "contact") syncMailchimp(user.email, { marketing: answers.marketing === true, lmp: answers.lmp === true, name: String(answers.company ?? "") }).catch((e) => log.error("Mailchimp sync crashed", e));
       if (typeof answers.marketing === "boolean") setMarketingConsent(user.email, answers.marketing, "onboarding");
     }
     if (done === true || status === "done") {
