@@ -7,7 +7,8 @@ export type NextSession = { startAt: string; endAt: string; roomName: string; ma
 export type ReviewProject = { id: string; name: string; files: number; updated: string };
 export type Switch = { id: string; name: string; logoUrl: string | null };
 export type Need = { text: string; href: string };
-export type HomeReports = { href: string; items: { label: string; now: number; before: number }[]; note: string | null };
+export type ReportSection = { items: { label: string; now: number; before: number }[]; note: string | null; period?: string };
+export type HomeReports = { href: string; ga: ReportSection; yt: ReportSection; social: ReportSection };
 const pct = (now: number, before: number) => (before ? `${Math.round(((now - before) / before) * 100) > 0 ? "+" : ""}${Math.round(((now - before) / before) * 100)}%` : now ? "new" : "");
 
 const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
@@ -128,37 +129,33 @@ export default function ClientHome(p: HomeProps) {
   );
 }
 
-// The right-hand column: Google Analytics and YouTube, shown as the headline figures for the chosen client.
+// The right-hand column: Socials, YouTube and Google Analytics. Each shows its figures, or the reason they aren't showing yet.
 function SideReports({ reports }: { reports: HomeReports }) {
-  const ga = reports.items.filter((i) => !i.label.startsWith("YouTube"));
-  const yt = reports.items.filter((i) => i.label.startsWith("YouTube"));
-  const tile = (i: { label: string; now: number; before: number }) => (
-    <div key={i.label} className="stat-tile">
-      <div className="badge" style={{ margin: 0 }}>{i.label}, last 28 days</div>
-      <div style={{ fontSize: 26, fontWeight: 650, margin: "6px 0 2px" }}>{i.now.toLocaleString()}</div>
-      <div className="badge" style={{ margin: 0 }}>{pct(i.now, i.before)} on the 28 days before</div>
-    </div>
-  );
+  const section = (head: React.ReactNode, sec: ReportSection) => {
+    const period = sec.period ?? "last 28 days";
+    const before = period === "this week" ? "the week before" : "the 28 days before";
+    return (
+      <section className="csec home-panel">
+        <div className="csec-head">{head}<span className="spacer" /><Link href={reports.href} className="btn-like">See all</Link></div>
+        {sec.items.length > 0 ? (
+          <div className="stat-stack">
+            {sec.items.map((i) => (
+              <div key={i.label} className="stat-tile">
+                <div className="badge" style={{ margin: 0 }}>{i.label}, {period}</div>
+                <div style={{ fontSize: 26, fontWeight: 650, margin: "6px 0 2px" }}>{i.now.toLocaleString()}</div>
+                <div className="badge" style={{ margin: 0 }}>{pct(i.now, i.before)} on {before}</div>
+              </div>
+            ))}
+          </div>
+        ) : <p className="badge" style={{ margin: 0 }}>{sec.note}</p>}
+      </section>
+    );
+  };
   return (
     <>
-      {ga.length > 0 && (
-        <section className="csec home-panel">
-          <div className="csec-head">{/* eslint-disable-next-line @next/next/no-img-element */}<img src="/brand/google-analytics.png" alt="Google Analytics" style={{ height: 20, width: "auto" }} /><span className="spacer" /><Link href={reports.href} className="btn-like">See all</Link></div>
-          <div className="stat-stack">{ga.map(tile)}</div>
-        </section>
-      )}
-      {yt.length > 0 && (
-        <section className="csec home-panel">
-          <div className="csec-head">{/* eslint-disable-next-line @next/next/no-img-element */}<img src="/brand/youtube.png" alt="YouTube" style={{ height: 20, width: 20 }} /><span className="spacer" /><Link href={reports.href} className="btn-like">See all</Link></div>
-          <div className="stat-stack">{yt.map(tile)}</div>
-        </section>
-      )}
-      {ga.length === 0 && yt.length === 0 && (
-        <section className="csec home-panel">
-          <div className="csec-head"><h2 className="csec-name">Reports</h2><span className="spacer" /><Link href={reports.href} className="btn-like">See all</Link></div>
-          <p className="badge" style={{ margin: 0 }}>{reports.note}</p>
-        </section>
-      )}
+      {section(<h2 className="csec-name">Socials</h2>, reports.social)}
+      {section(/* eslint-disable-next-line @next/next/no-img-element */ <img src="/brand/youtube.png" alt="YouTube" style={{ height: 20, width: 20 }} />, reports.yt)}
+      {section(/* eslint-disable-next-line @next/next/no-img-element */ <img src="/brand/google-analytics.png" alt="Google Analytics" style={{ height: 20, width: "auto" }} />, reports.ga)}
     </>
   );
 }

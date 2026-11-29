@@ -533,7 +533,7 @@ button.rail-btn svg { flex: none; }
 @media (max-width: 640px) { .csec.home-panel { padding: 16px; border-radius: 12px; } }
 
 /* Client home: the analytics cards sit in a column on the right of the main sections */
-.home-grid { display: grid; grid-template-columns: minmax(0, 1fr) 300px; gap: 24px; align-items: start; }
+.home-grid { display: grid; grid-template-columns: minmax(0, 1fr) 520px; gap: 24px; align-items: start; }
 .home-main { min-width: 0; }
 .home-side { min-width: 0; }
 .stat-stack { display: grid; gap: 10px; }

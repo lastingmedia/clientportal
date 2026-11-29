@@ -16,6 +16,7 @@ import { bookingsForCustomer } from "@/lib/studio/checkout";
 import { nowLocal } from "@/lib/studio/time";
 import { db } from "@/lib/db";
 import { canReports, reportClients } from "@/lib/reports/access";
+import { snapshotsFor, totalsOf } from "@/lib/reports/vista";
 import { figures, isConnected, targetsFor } from "@/lib/reports/google";
 
 export const dynamic = "force-dynamic";
@@ -70,21 +71,40 @@ async function clientHome(user: User, clientParam: string | undefined) {
   const changes = prev ? changesSince(user, prev, clientId) : null;
   markHomeSeen(user.email);
 
-  // the headline figures for the Reports panel: the selected client's, or the first client that has Reports
+  // the right-hand column: Socials, YouTube and Google Analytics. Each shows its headline figures, or says what's missing.
   const reportFor = clientId ? (canReports(user, clientId) ? clientId : null) : (reportClients(user)[0]?.id ?? null);
-  let reports: HomeReports | null = null;
-  if (reportFor) {
+  const href = reportFor && (reportFor === clientId || clients.length <= 1) ? "/reports" : reportFor ? `/reports?client=${reportFor}` : "/reports";
+  let reports: HomeReports;
+  if (!reportFor) {
+    const off = "Reports aren't switched on for you yet.";
+    reports = { href, ga: { items: [], note: off }, yt: { items: [], note: off }, social: { items: [], note: off } };
+  } else {
     const connected = isConnected(reportFor);
     const t = targetsFor(reportFor);
     const f = connected && (t.ga4 || t.youtube) ? await figures(reportFor).catch(() => null) : null;
-    const items: { label: string; now: number; before: number }[] = [];
-    if (f?.ga4) items.push({ label: "Sessions", now: f.ga4.current.sessions ?? 0, before: f.ga4.previous.sessions ?? 0 }, { label: "Users", now: f.ga4.current.users ?? 0, before: f.ga4.previous.users ?? 0 });
-    if (f?.youtube) items.push({ label: "YouTube views", now: f.youtube.current.views ?? 0, before: f.youtube.previous.views ?? 0 });
-    const note = !connected ? "Connect your Google account to see your Google Analytics and YouTube figures."
+    const ga: { label: string; now: number; before: number }[] = [];
+    if (f?.ga4) ga.push({ label: "Sessions", now: f.ga4.current.sessions ?? 0, before: f.ga4.previous.sessions ?? 0 }, { label: "Users", now: f.ga4.current.users ?? 0, before: f.ga4.previous.users ?? 0 });
+    const yt: { label: string; now: number; before: number }[] = [];
+    if (f?.youtube) yt.push({ label: "Views", now: f.youtube.current.views ?? 0, before: f.youtube.previous.views ?? 0 });
+    const googleNote = !connected ? "Connect your Google account on the Reports page to see these figures."
       : f?.reconnect ? "Google needs you to connect again before figures can show."
-      : items.length === 0 ? "Figures will show here once a property or channel is chosen."
-      : null;
-    reports = { href: reportFor === clientId || clients.length <= 1 ? "/reports" : `/reports?client=${reportFor}`, items, note };
+      : !t.ga4 ? "Choose a Google Analytics property on the Reports page." : null;
+    const ytNote = !connected ? "Connect your Google account on the Reports page to see these figures."
+      : f?.reconnect ? "Google needs you to connect again before figures can show."
+      : !t.youtube ? "Choose a YouTube channel on the Reports page." : null;
+    const snap = snapshotsFor(reportFor, 2);
+    const cur = snap[0] ? totalsOf(snap[0].profiles) : null, prev = snap[1] ? totalsOf(snap[1].profiles) : null;
+    const social = cur ? [
+      { label: "Followers", now: cur.followers, before: prev?.followers ?? 0 },
+      { label: "Reach", now: cur.reach, before: prev?.reach ?? 0 },
+      { label: "Engagement", now: cur.engagement, before: prev?.engagement ?? 0 },
+    ] : [];
+    reports = {
+      href,
+      ga: { items: ga, note: googleNote },
+      yt: { items: yt, note: ytNote },
+      social: { items: social, note: social.length ? null : "Vista figures appear here after the first weekly import.", period: "this week" },
+    };
   }
   const messageClients = [...clients.filter((c) => c.id === clientId), ...clients.filter((c) => c.id !== clientId)].map((c) => ({ id: c.id, name: c.name }));
   return (
