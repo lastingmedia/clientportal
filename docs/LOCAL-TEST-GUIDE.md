@@ -11,6 +11,16 @@ Work through this top to bottom. Each step says what to do and what you should s
 5. **Test cards** (any future expiry, any CVC, any ZIP): `4242 4242 4242 4242` works. `4000 0000 0000 0002` is declined. `4000 0025 0000 3155` asks for 3-D Secure. `4000 0000 0000 0341` saves fine but **fails when charged later** (use it to test an unpaid balance).
 6. **Move a booking in time** (to test reminders, the balance charge, close-out): `node scripts/dev-shift.mjs <bookingId> <minutes> --yes`. A negative number puts the session in the past, e.g. `-150` for a 2-hour session that ended 30 minutes ago. The booking's number is shown at the top of its **Details** panel ("Booking details #12"). The background job runs every minute, so wait a minute after shifting.
 
+### Demo client accounts (local only)
+
+These three clients exist in the local database for trying the client side. They are not real people and the password is only for this local copy.
+
+| Email | Services | Password |
+| --- | --- | --- |
+| `test.podcast@example.test` | review, projects | `TourTest-2026` |
+| `test.studio@example.test` | booking | not set: use **Forgot password** on the sign-in page, then read the link at `/dev/mail` |
+| `test.retainer@example.test` | review, projects, booking | not set: same as above |
+
 ## 1. Studio setup (Studio > Set up studios)
 
 - [ ] **Ready for customers?** card lists problems (red) and tips. Break something on purpose (for example make a studio not open to customers, or remove its weekly hours) and watch it name the problem; fix it and it says Ready.
