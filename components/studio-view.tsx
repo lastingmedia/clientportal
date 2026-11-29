@@ -76,7 +76,7 @@ export default function StudioView({ rooms, bookings, clients, showClosed, past 
 
       {days.length === 0 && <p className="badge">{unpaid ? "Nothing is unpaid. Every booking is settled." : "No bookings in this period."}</p>}
       {days.map((d) => (
-        <section key={d} className="csec" style={{ marginBottom: 22 }}>
+        <section key={d} className="csec home-panel" style={{ marginBottom: 18, maxWidth: 880 }}>
           <div className="csec-head"><h2 className="csec-name" style={{ fontSize: 15 }}>{day(d)}</h2></div>
           <div style={{ display: "grid", gap: 6, maxWidth: 860 }}>
             {shown.filter((b) => b.startAt.startsWith(d)).map((b) => {
@@ -146,7 +146,7 @@ function NewBooking({ rooms, clients, onDone }: { rooms: Room[]; clients: { id: 
   }
 
   return (
-    <form onSubmit={submit} className="vrow" style={{ display: "block", padding: 16, marginBottom: 20, maxWidth: 860 }}>
+    <form onSubmit={submit} className="csec home-panel" style={{ display: "block", marginBottom: 20, maxWidth: 880 }}>
       <h2 className="csec-name" style={{ fontSize: 15, margin: "0 0 12px" }}>New booking</h2>
       <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(170px, 1fr))", gap: 10 }}>
         <label className="field"><span>Studio</span><select value={f.roomId} onChange={(e) => set("roomId", Number(e.target.value))}>{rooms.map((r) => <option key={r.id} value={r.id}>{r.name}</option>)}</select></label>

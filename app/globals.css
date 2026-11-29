@@ -543,3 +543,8 @@ button.rail-btn svg { flex: none; }
 /* Reports page: one card per platform and per Google source, in a responsive grid */
 .report-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 18px; margin-bottom: 18px; }
 .report-grid > .csec { margin: 0; }
+
+/* Pages with the logo in the top bar but a title on the left: the title starts after the logo */
+.topbar.has-brand .crumbs { margin-left: 190px; }
+@media (max-width: 1000px) { .topbar.has-brand .crumbs { margin-left: 70px; } }
+@media (max-width: 640px) { .topbar.has-brand .crumbs { margin-left: 0; } }

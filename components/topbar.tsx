@@ -74,10 +74,10 @@ function SearchBox() {
 }
 
 // The strip across the top of every page: breadcrumb/title on the left, search, then page actions.
-export default function TopBar({ children, right, centerSearch = false, brand }: { children?: React.ReactNode; right?: React.ReactNode; centerSearch?: boolean; brand?: string }) {
+export default function TopBar({ children, right, centerSearch = false, brand, noSearch = false }: { children?: React.ReactNode; right?: React.ReactNode; centerSearch?: boolean; brand?: string; noSearch?: boolean }) {
   return (
-    <header className={`topbar ${centerSearch ? "center" : ""}`}>
-      {centerSearch && brand && (
+    <header className={`topbar ${centerSearch ? "center" : ""} ${brand && !centerSearch ? "has-brand" : ""}`}>
+      {brand && (
         <div className="brand" role="img" aria-label={brand}>
           {/* eslint-disable-next-line @next/next/no-img-element */}
           <img className="brand-full" src="/brand/lasting-media-sm.png" alt="" height={20} />
@@ -86,7 +86,7 @@ export default function TopBar({ children, right, centerSearch = false, brand }:
         </div>
       )}
       {!centerSearch && <div className="crumbs">{children}</div>}
-      <div className="topbar-search"><SearchBox /></div>
+      {!noSearch && <div className="topbar-search"><SearchBox /></div>}
       {!centerSearch && right && <div className="topbar-right">{right}</div>}
     </header>
   );

@@ -24,7 +24,7 @@ export default async function SearchPage({ searchParams }: { searchParams: Promi
   const chip = (on: boolean) => ({ display: "inline-flex", alignItems: "center", gap: 8, padding: "6px 12px", borderRadius: 999, border: "1px solid var(--line-2)", background: on ? "var(--accent)" : "transparent", color: on ? "var(--on-accent)" : "var(--text)", textDecoration: "none", fontSize: 13, fontWeight: on ? 600 : 500 }) as const;
   return (
     <>
-      <TopBar><span className="cur">Search{q ? `: ${q}` : ""}</span></TopBar>
+      <TopBar brand="Lasting Media"><span className="cur">Search{q ? `: ${q}` : ""}</span></TopBar>
       <div className="content"><div className="page">
         <nav aria-label="Quick filters" style={{ display: "flex", gap: 8, flexWrap: "wrap", marginBottom: 20 }}>
           <Link href="/search?filter=approval" style={chip(filter === "approval")}>Awaiting my approval</Link>
