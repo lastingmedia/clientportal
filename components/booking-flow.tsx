@@ -27,6 +27,12 @@ function loadStripe(url: string): Promise<(key: string) => StripeLike> {
   });
 }
 
+// The checkout in progress is remembered for this browser tab, so going back or reloading returns to the payment step (its hold is server-side).
+const CHECKOUT_KEY = "lmb-checkout";
+type SavedCheckout = { token: string; secret: string; amount: number; full: boolean; roomId: number; hours: number; start: string };
+const readSaved = (): SavedCheckout | null => { try { return JSON.parse(sessionStorage.getItem(CHECKOUT_KEY) || "null"); } catch { return null; } };
+const writeSaved = (v: SavedCheckout | null) => { try { if (v) sessionStorage.setItem(CHECKOUT_KEY, JSON.stringify(v)); else sessionStorage.removeItem(CHECKOUT_KEY); } catch { /* private window: nothing is remembered */ } };
+
 const MONTHS = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
 const pad2 = (n: number) => String(n).padStart(2, "0");
 const daysIn = (ym: string) => new Date(Number(ym.slice(0, 4)), Number(ym.slice(5, 7)), 0).getDate();
@@ -91,6 +97,18 @@ export default function BookingFlow() {
   useEffect(() => { fetch("/api/book/config").then((r) => r.json()).then((c: Config) => { setCfg(c); if (c.rooms[0]) setRoomId(c.rooms[0].id); if (c.me) setF((x) => ({ ...x, clientName: c.me!.name, clientEmail: c.me!.email, clientPhone: c.me!.phone })); }).catch(() => setErr("We couldn't load the booking page. Please refresh.")); }, []);
   const room = cfg?.rooms.find((r) => r.id === roomId);
 
+  // a checkout started in this tab resumes at the payment step while its hold is still live; otherwise it's forgotten
+  useEffect(() => {
+    if (!cfg) return;
+    const saved = readSaved();
+    if (!saved?.token) return;
+    fetch(`/api/book/status?token=${encodeURIComponent(saved.token)}`).then((r) => r.json()).then((s) => {
+      if (!s?.holdLive) { writeSaved(null); return; }
+      secretRef.current = saved.secret; setRoomId(saved.roomId); setHours(saved.hours); setStart(saved.start);
+      setPay({ token: saved.token, amount: saved.amount, full: saved.full }); setStep("pay");
+    }).catch(() => {});
+  }, [cfg]);
+
   // which days of the shown month have any opening (judged on the shortest session, so a day is pickable if anything fits)
   const monthSeq = useRef(0);
   useEffect(() => {
@@ -146,6 +164,13 @@ export default function BookingFlow() {
     setBusy(false);
     if (!r.ok) { setErr(d.error ?? "Something went wrong. Please try again."); if (r.status === 409) setStep("pick"); return; }
     secretRef.current = d.clientSecret; setPay({ token: d.manageToken, amount: d.amountCents, full: d.paidInFull }); setStep("pay");
+    writeSaved({ token: d.manageToken, secret: d.clientSecret, amount: d.amountCents, full: d.paidInFull, roomId, hours, start });
+  }
+
+  // "Start over" on the payment step: free the held time and go back to choosing a time
+  async function startOver() {
+    if (pay) await fetch("/api/book/release", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ token: pay.token }) }).catch(() => {});
+    writeSaved(null); setPay(null); setStart(""); setErr(""); setStep("pick");
   }
 
   async function confirmPay() {
@@ -153,7 +178,7 @@ export default function BookingFlow() {
     setBusy(true); setErr("");
     const { error } = await stripeRef.current.confirmPayment({ elements: elementsRef.current, redirect: "if_required", confirmParams: { receipt_email: f.clientEmail } });
     if (error) { setBusy(false); setErr(error.message ?? "Your card couldn't be charged. Please check the details and try again."); return; }
-    setStep("confirming"); setBusy(false);
+    writeSaved(null); setStep("confirming"); setBusy(false);
     const began = Date.now();
     for (;;) { // the webhook confirms the booking; wait for it
       await new Promise((r) => setTimeout(r, 1500));
@@ -271,6 +296,7 @@ export default function BookingFlow() {
           <div style={card}><div ref={mountRef} id="payment-element" aria-label="Card details" /></div>
           {err && <span className="err" role="alert" style={{ display: "block", marginBottom: 10 }}>{err}</span>}
           <button className="primary" disabled={busy} onClick={confirmPay}>{busy ? "Processing…" : `Pay ${dollars(pay.amount)} & book`}</button>
+          <button type="button" className="linkbtn" disabled={busy} onClick={startOver} style={{ marginLeft: 12 }}>Start over</button>
         </div>
       )}
 

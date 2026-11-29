@@ -59,7 +59,12 @@ export async function createPublicCheckout(b: CheckoutInput, ip: string): Promis
   const holdMinutes = Math.max(5, getStudioSettings().holdMinutes);
 
   await refreshBusy(); // the slot check inside the transaction reads the cached free/busy
+  const replaced: number[] = [];
   const held = db.transaction((): { bookingId: number; chargeId: number; token: string } | Fail => {
+    // The same customer trying the same time again (after going back, or a reload) replaces their own unpaid hold, rather than being blocked by it
+    const own = db.prepare("SELECT id FROM studio_bookings WHERE room_id = ? AND client_email = ? AND booking_type = 'public' AND status = 'pending' AND hold_expires_at > ? AND start_at < ? AND end_at > ?")
+      .all(room.id, email, nowLocal(), end, start) as { id: number }[];
+    for (const o of own) { markAbandoned(o.id, "retried"); replaced.push(o.id); }
     const check = checkSlot(room.id, start, end, { audience: "public" });
     if (!check.ok) return { error: "That time is no longer available. Please pick another.", status: 409, reason: check.reason };
     const token = crypto.randomBytes(24).toString("hex"), now = Date.now();
@@ -74,6 +79,7 @@ export async function createPublicCheckout(b: CheckoutInput, ip: string): Promis
     writeEvent("public_checkout_started", bookingId, { split: split.type }, null);
     return { bookingId, chargeId, token };
   }).immediate();
+  await closeOutCheckouts(replaced);
   if ("error" in held) return held;
 
   const undo = () => { db.prepare("DELETE FROM studio_charges WHERE booking_id = ?").run(held.bookingId); db.prepare("DELETE FROM studio_bookings WHERE id = ?").run(held.bookingId); };
@@ -92,18 +98,41 @@ export async function createPublicCheckout(b: CheckoutInput, ip: string): Promis
   return { clientSecret: secret, manageToken: held.token, amountCents: split.depositCents, paidInFull: split.type === "full" };
 }
 
+// An unpaid checkout is over: its hold stops blocking the time at once, its card payment is cancelled, and its charge is voided.
+function markAbandoned(id: number, reason: string) {
+  db.prepare("UPDATE studio_bookings SET status = 'abandoned', hold_expires_at = NULL, updated_at = ? WHERE id = ? AND status = 'pending'").run(Date.now(), id);
+  writeEvent("checkout_released", id, { reason }, null);
+}
+async function closeOutCheckouts(ids: number[]) {
+  for (const id of ids) {
+    for (const c of chargesFor(id)) if (c.status === "pending") await voidCharge(c.id, "checkout ended");
+    const pi = (db.prepare("SELECT stripe_payment_intent_id AS pi FROM studio_bookings WHERE id = ?").get(id) as { pi: string | null } | undefined)?.pi;
+    if (pi) await stripe.request("POST", `/payment_intents/${encodeURIComponent(pi)}/cancel`); // fails harmlessly if the payment already went through
+  }
+}
+
+// The customer left the payment step on purpose ("Start over"): release the hold now instead of waiting for it to run out.
+export async function releaseCheckout(token: unknown): Promise<boolean> {
+  if (typeof token !== "string" || token.length < 20 || token.length > 100) return false;
+  const b = loadBookingByToken(token);
+  if (!b || b.status !== "pending" || b.booking_type !== "public") return false;
+  markAbandoned(b.id, "customer started over");
+  await closeOutCheckouts([b.id]);
+  return true;
+}
+
 export const consentVersion = () => (db.prepare("SELECT value FROM settings WHERE key = 'studio_consent_version'").get() as { value: string } | undefined)?.value || "2026-10-20";
 export const consentFor = (room: Pick<Room, "deposit_percent">) => (room.deposit_percent >= 100 ? consentTextFull() : consentText());
 
 // What the checkout page polls after the card is confirmed: the booking's token is the credential, and it never exposes the booking id.
-export type BookedStatus = { status: string; confirmed: boolean; roomName: string; startAt: string; endAt: string; manageUrl?: string; showTitle?: string; address?: string; googleCalendarUrl?: string; paidCents?: number; totalCents?: number; balanceCents?: number };
+export type BookedStatus = { status: string; confirmed: boolean; holdLive: boolean; roomName: string; startAt: string; endAt: string; manageUrl?: string; showTitle?: string; address?: string; googleCalendarUrl?: string; paidCents?: number; totalCents?: number; balanceCents?: number };
 export function statusByToken(token: unknown): BookedStatus | null {
   if (typeof token !== "string" || token.length < 20 || token.length > 100) return null;
   const b = loadBookingByToken(token);
   if (!b) return null;
   const room = getRoom(b.room_id)?.name ?? "", address = (getSetting("studio_address") ?? "").trim();
   return {
-    status: b.status, confirmed: b.status === "confirmed", roomName: room, startAt: b.start_at, endAt: b.end_at,
+    status: b.status, confirmed: b.status === "confirmed", holdLive: b.status === "pending" && !!b.hold_expires_at && b.hold_expires_at > nowLocal(), roomName: room, startAt: b.start_at, endAt: b.end_at,
     ...(b.status === "confirmed" ? {
       manageUrl: `/booking/${token}`, showTitle: b.show_title, address,
       googleCalendarUrl: googleCalendarUrl({ start: b.start_at, end: b.end_at, title: `${room}, Lasting Media Studio session`, details: `Manage this booking: ${baseUrl() ?? ""}/booking/${token}`, location: address }),
