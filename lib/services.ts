@@ -7,6 +7,7 @@ export const SERVICES = [
   { key: "review", label: "Review", description: "Upload work, collect comments and approvals.", built: true },
   { key: "projects", label: "Project dashboard", description: "Project stages, dates and deliverables at a glance.", built: true },
   { key: "booking", label: "Studio booking", description: "Book rooms and sessions, pay online.", built: true },
+  { key: "reports", label: "Reports", description: "Google Analytics and YouTube figures, read live from the client's own accounts.", built: true },
 ] as const;
 
 export type ServiceKey = (typeof SERVICES)[number]["key"];

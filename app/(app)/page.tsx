@@ -3,7 +3,7 @@ import { redirect } from "next/navigation";
 import ProjectsView from "@/components/projects-view";
 import ThumbBackfill from "@/components/thumb-backfill";
 import TopBar from "@/components/topbar";
-import ClientHome, { type Need, type NextSession, type ReviewProject } from "@/components/client-home";
+import ClientHome, { type HomeReports, type Need, type NextSession, type ReviewProject } from "@/components/client-home";
 import { awaitingMyApproval, changesSince, homeSeenAt, lastOpened, markHomeSeen, myClients } from "@/lib/home";
 import { currentUser, type User } from "@/lib/auth";
 import { pendingImageThumbs, pendingPdfThumbs } from "@/lib/assets";
@@ -15,6 +15,8 @@ import { PROJECT_FILTERS, PROJECT_SORTS, listProjects, type ProjectFilter, type 
 import { bookingsForCustomer } from "@/lib/studio/checkout";
 import { nowLocal } from "@/lib/studio/time";
 import { db } from "@/lib/db";
+import { canReports, reportClients } from "@/lib/reports/access";
+import { figures, isConnected, targetsFor } from "@/lib/reports/google";
 
 export const dynamic = "force-dynamic";
 
@@ -31,7 +33,7 @@ const shortDay = (s: string) => `${MONTH_NAMES[Number(s.slice(5, 7)) - 1]} ${Num
 
 // A client's home. What needs them comes first, then what changed since they were last here, the file they were on,
 // their projects, and their studio bookings. `client` narrows it to one of their clients (the switcher).
-function clientHome(user: User, clientParam: string | undefined) {
+async function clientHome(user: User, clientParam: string | undefined) {
   const clients = myClients(user.email);
   const selected = clients.find((c) => c.id === clientParam) ?? null;
   const clientId = selected?.id ?? null;
@@ -68,6 +70,22 @@ function clientHome(user: User, clientParam: string | undefined) {
   const changes = prev ? changesSince(user, prev, clientId) : null;
   markHomeSeen(user.email);
 
+  // the headline figures for the Reports panel: the selected client's, or the first client that has Reports
+  const reportFor = clientId ? (canReports(user, clientId) ? clientId : null) : (reportClients(user)[0]?.id ?? null);
+  let reports: HomeReports | null = null;
+  if (reportFor) {
+    const connected = isConnected(reportFor);
+    const t = targetsFor(reportFor);
+    const f = connected && (t.ga4 || t.youtube) ? await figures(reportFor).catch(() => null) : null;
+    const items: { label: string; now: number; before: number }[] = [];
+    if (f?.ga4) items.push({ label: "Sessions", now: f.ga4.current.sessions ?? 0, before: f.ga4.previous.sessions ?? 0 }, { label: "Users", now: f.ga4.current.users ?? 0, before: f.ga4.previous.users ?? 0 });
+    if (f?.youtube) items.push({ label: "YouTube views", now: f.youtube.current.views ?? 0, before: f.youtube.previous.views ?? 0 });
+    const note = !connected ? "Connect your Google account to see your Google Analytics and YouTube figures."
+      : f?.reconnect ? "Google needs you to connect again before figures can show."
+      : items.length === 0 ? "Figures will show here once a property or channel is chosen."
+      : null;
+    reports = { href: reportFor === clientId || clients.length <= 1 ? "/reports" : `/reports?client=${reportFor}`, items, note };
+  }
   const messageClients = [...clients.filter((c) => c.id === clientId), ...clients.filter((c) => c.id !== clientId)].map((c) => ({ id: c.id, name: c.name }));
   return (
     <>
@@ -76,7 +94,7 @@ function clientHome(user: User, clientParam: string | undefined) {
         switcher={clients} selected={clientId ?? ""} needs={needs}
         changes={changes && { total: changes.total, items: changes.items }} lastOpened={lastOpened(user)}
         projectsOn={hasService(user, "projects") || reviewOn} reviewOn={reviewOn} dashboards={dashboards} reviewProjects={reviewProjects}
-        upcoming={upcoming} bookingCount={mine.length} messageClients={messageClients} />
+        upcoming={upcoming} bookingCount={mine.length} messageClients={messageClients} reports={reports} />
     </>
   );
 }

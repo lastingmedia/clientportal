@@ -183,6 +183,12 @@ function open() {
   }
   if (!has("comments", "shape")) { db.exec("ALTER TABLE comments ADD COLUMN shape TEXT"); db.exec("ALTER TABLE comments ADD COLUMN path TEXT"); }
   if (!has("comments", "edited_at")) db.exec("ALTER TABLE comments ADD COLUMN edited_at INTEGER");
+  // Reports: each client signs in with their own Google account. One grant (tokens, never returned) covers their GA4 and YouTube;
+  // the targets are the property and channel they chose; the cache keeps the last figures for a few hours.
+  db.exec(`CREATE TABLE IF NOT EXISTS report_grants (client_id TEXT PRIMARY KEY REFERENCES clients(id) ON DELETE CASCADE, tokens TEXT NOT NULL, connected_at INTEGER NOT NULL)`);
+  db.exec(`CREATE TABLE IF NOT EXISTS report_targets (client_id TEXT NOT NULL REFERENCES clients(id) ON DELETE CASCADE, provider TEXT NOT NULL, target_id TEXT NOT NULL, target_name TEXT NOT NULL, PRIMARY KEY (client_id, provider))`);
+  db.exec(`CREATE TABLE IF NOT EXISTS report_oauth_state (state TEXT PRIMARY KEY, client_id TEXT NOT NULL, user_email TEXT NOT NULL, created_at INTEGER NOT NULL)`);
+  db.exec(`CREATE TABLE IF NOT EXISTS report_cache (client_id TEXT PRIMARY KEY REFERENCES clients(id) ON DELETE CASCADE, payload TEXT NOT NULL, fetched_at INTEGER NOT NULL)`);
   db.exec("CREATE TABLE IF NOT EXISTS asset_seen (email TEXT NOT NULL, asset_id TEXT NOT NULL REFERENCES assets(id) ON DELETE CASCADE, seen_at INTEGER NOT NULL, PRIMARY KEY (email, asset_id))");
   // messages a client sends the team from their home page (the team is also emailed)
   db.exec("CREATE TABLE IF NOT EXISTS client_messages (id TEXT PRIMARY KEY, client_id TEXT NOT NULL REFERENCES clients(id) ON DELETE CASCADE, author_email TEXT NOT NULL, body TEXT NOT NULL, created_at INTEGER NOT NULL)");

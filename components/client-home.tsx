@@ -7,6 +7,8 @@ export type NextSession = { startAt: string; endAt: string; roomName: string; ma
 export type ReviewProject = { id: string; name: string; files: number; updated: string };
 export type Switch = { id: string; name: string; logoUrl: string | null };
 export type Need = { text: string; href: string };
+export type HomeReports = { href: string; items: { label: string; now: number; before: number }[]; note: string | null };
+const pct = (now: number, before: number) => (before ? `${Math.round(((now - before) / before) * 100) > 0 ? "+" : ""}${Math.round(((now - before) / before) * 100)}%` : now ? "new" : "");
 
 const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 const clock = (s: string) => { const h = Number(s.slice(11, 13)); return `${h % 12 || 12}:${s.slice(14, 16)} ${h < 12 ? "AM" : "PM"}`; };
@@ -18,6 +20,7 @@ export type HomeProps = {
   needs: Need[]; changes: { total: number; items: Need[] } | null; lastOpened: { id: string; name: string; project: string } | null;
   projectsOn: boolean; reviewOn: boolean; dashboards: Card[]; reviewProjects: ReviewProject[];
   upcoming: NextSession[]; bookingCount: number; messageClients: { id: string; name: string }[];
+  reports: HomeReports | null;
 };
 
 // The client's home: what needs them first, then what changed, their projects, and their studio bookings.
@@ -64,6 +67,25 @@ export default function ClientHome(p: HomeProps) {
             {p.changes.items.map((c, i) => <Link key={i} href={c.href} className="vrow" style={rowStyle}>{c.text}</Link>)}
             {p.changes.total > p.changes.items.length && <p className="badge" style={{ margin: "4px 0 0" }}>and {p.changes.total - p.changes.items.length} more, in each project</p>}
           </div>
+        </section>
+      )}
+
+      {p.reports && (
+        <section className="csec home-panel">
+          <div className="csec-head"><h2 className="csec-name">Your reports</h2><span className="spacer" /><Link href={p.reports.href} className="btn-like">See all</Link></div>
+          {p.reports.items.length > 0 ? (
+            <>
+              <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(150px, 1fr))", gap: 10 }}>
+                {p.reports.items.map((i) => (
+                  <div key={i.label} style={{ background: "var(--panel-2)", borderRadius: 10, padding: "12px 14px" }}>
+                    <div className="badge" style={{ margin: 0 }}>{i.label}, last 28 days</div>
+                    <div style={{ fontSize: 22, fontWeight: 650, margin: "4px 0 2px" }}>{i.now.toLocaleString()}</div>
+                    <div className="badge" style={{ margin: 0 }}>{pct(i.now, i.before)} on the 28 days before</div>
+                  </div>
+                ))}
+              </div>
+            </>
+          ) : <p className="badge" style={{ margin: 0 }}>{p.reports.note}</p>}
         </section>
       )}
 
