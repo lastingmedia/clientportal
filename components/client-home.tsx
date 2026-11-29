@@ -33,6 +33,8 @@ export default function ClientHome(p: HomeProps) {
     <div className="content"><div className="page">
       <h1 style={{ marginBottom: 14 }}>{p.greeting}{p.firstName ? `, ${p.firstName}` : ""}!</h1>
 
+      <div className="home-grid">
+      <div className="home-main">
       {p.needName && (
         <div className="banner" style={{ borderRadius: 10, marginBottom: 20 }}>Add your name so your team knows who they&apos;re working with. <Link href={p.settingsHref}>Add your name</Link></div>
       )}
@@ -67,25 +69,6 @@ export default function ClientHome(p: HomeProps) {
             {p.changes.items.map((c, i) => <Link key={i} href={c.href} className="vrow" style={rowStyle}>{c.text}</Link>)}
             {p.changes.total > p.changes.items.length && <p className="badge" style={{ margin: "4px 0 0" }}>and {p.changes.total - p.changes.items.length} more, in each project</p>}
           </div>
-        </section>
-      )}
-
-      {p.reports && (
-        <section className="csec home-panel">
-          <div className="csec-head"><h2 className="csec-name">Your reports</h2><span className="spacer" /><Link href={p.reports.href} className="btn-like">See all</Link></div>
-          {p.reports.items.length > 0 ? (
-            <>
-              <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(150px, 1fr))", gap: 10 }}>
-                {p.reports.items.map((i) => (
-                  <div key={i.label} style={{ background: "var(--panel-2)", borderRadius: 10, padding: "12px 14px" }}>
-                    <div className="badge" style={{ margin: 0 }}>{i.label}, last 28 days</div>
-                    <div style={{ fontSize: 22, fontWeight: 650, margin: "4px 0 2px" }}>{i.now.toLocaleString()}</div>
-                    <div className="badge" style={{ margin: 0 }}>{pct(i.now, i.before)} on the 28 days before</div>
-                  </div>
-                ))}
-              </div>
-            </>
-          ) : <p className="badge" style={{ margin: 0 }}>{p.reports.note}</p>}
         </section>
       )}
 
@@ -138,6 +121,44 @@ export default function ClientHome(p: HomeProps) {
           <MessageTeam clients={p.messageClients} />
         </section>
       )}
+      </div>
+      <aside className="home-side" aria-label="Reports">{p.reports && <SideReports reports={p.reports} />}</aside>
+      </div>
     </div></div>
+  );
+}
+
+// The right-hand column: Google Analytics and YouTube, shown as the headline figures for the chosen client.
+function SideReports({ reports }: { reports: HomeReports }) {
+  const ga = reports.items.filter((i) => !i.label.startsWith("YouTube"));
+  const yt = reports.items.filter((i) => i.label.startsWith("YouTube"));
+  const tile = (i: { label: string; now: number; before: number }) => (
+    <div key={i.label} className="stat-tile">
+      <div className="badge" style={{ margin: 0 }}>{i.label}, last 28 days</div>
+      <div style={{ fontSize: 26, fontWeight: 650, margin: "6px 0 2px" }}>{i.now.toLocaleString()}</div>
+      <div className="badge" style={{ margin: 0 }}>{pct(i.now, i.before)} on the 28 days before</div>
+    </div>
+  );
+  return (
+    <>
+      {ga.length > 0 && (
+        <section className="csec home-panel">
+          <div className="csec-head">{/* eslint-disable-next-line @next/next/no-img-element */}<img src="/brand/google-analytics.png" alt="Google Analytics" style={{ height: 20, width: "auto" }} /><span className="spacer" /><Link href={reports.href} className="btn-like">See all</Link></div>
+          <div className="stat-stack">{ga.map(tile)}</div>
+        </section>
+      )}
+      {yt.length > 0 && (
+        <section className="csec home-panel">
+          <div className="csec-head">{/* eslint-disable-next-line @next/next/no-img-element */}<img src="/brand/youtube.png" alt="YouTube" style={{ height: 20, width: 20 }} /><span className="spacer" /><Link href={reports.href} className="btn-like">See all</Link></div>
+          <div className="stat-stack">{yt.map(tile)}</div>
+        </section>
+      )}
+      {ga.length === 0 && yt.length === 0 && (
+        <section className="csec home-panel">
+          <div className="csec-head"><h2 className="csec-name">Reports</h2><span className="spacer" /><Link href={reports.href} className="btn-like">See all</Link></div>
+          <p className="badge" style={{ margin: 0 }}>{reports.note}</p>
+        </section>
+      )}
+    </>
   );
 }

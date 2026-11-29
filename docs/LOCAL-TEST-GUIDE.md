@@ -20,6 +20,7 @@ These three clients exist in the local database for trying the client side. They
 | `test.podcast@example.test` | review, projects | `TourTest-2026` |
 | `test.studio@example.test` | booking | not set: use **Forgot password** on the sign-in page, then read the link at `/dev/mail` |
 | `test.retainer@example.test` | review, projects, booking | not set: same as above |
+| `test.brightwater@example.test` | reports (Bright Water Pool Co.) | `BrightWater-Preview-2026` |
 
 ## 1. Studio setup (Studio > Set up studios)
 

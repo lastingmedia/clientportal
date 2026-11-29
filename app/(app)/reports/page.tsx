@@ -4,6 +4,7 @@ import ReportsView from "@/components/reports-view";
 import { currentUser } from "@/lib/auth";
 import { reportClients } from "@/lib/reports/access";
 import { figures, isConnected, listOptions, reportsConfigured, targetsFor } from "@/lib/reports/google";
+import { mappedProfiles, snapshotsFor, totalsOf } from "@/lib/reports/vista";
 
 export const dynamic = "force-dynamic";
 const one = (v: string | string[] | undefined) => (typeof v === "string" ? v : undefined);
@@ -22,11 +23,17 @@ export default async function ReportsPage({ searchParams }: { searchParams: Prom
   const chosen = !!targets.ga4 || !!targets.youtube;
   const options = connected && (!targets.ga4 || !targets.youtube) ? await listOptions(selected.id) : null;
   const data = connected && chosen ? await figures(selected.id) : null;
+  const snaps = snapshotsFor(selected.id, 2);
+  const vista = {
+    mapped: mappedProfiles(selected.id), isOwner: user.owner,
+    latest: snaps[0] ? { weekStart: snaps[0].weekStart, weekEnd: snaps[0].weekEnd, takenAt: snaps[0].takenAt, profiles: snaps[0].profiles, totals: totalsOf(snaps[0].profiles) } : null,
+    previous: snaps[1] ? totalsOf(snaps[1].profiles) : null,
+  };
   return (
     <>
       <TopBar brand="Lasting Media" />
       <ReportsView clients={clients} selected={selected.id} configured={reportsConfigured()} connected={connected} targets={targets} options={options}
-        figures={data} notice={one(sp.reports) ?? null} message={one(sp.msg) ?? null} />
+        figures={data} notice={one(sp.reports) ?? null} message={one(sp.msg) ?? null} vista={vista} clientId={selected.id} />
     </>
   );
 }

@@ -187,6 +187,9 @@ function open() {
   // the targets are the property and channel they chose; the cache keeps the last figures for a few hours.
   db.exec(`CREATE TABLE IF NOT EXISTS report_grants (client_id TEXT PRIMARY KEY REFERENCES clients(id) ON DELETE CASCADE, tokens TEXT NOT NULL, connected_at INTEGER NOT NULL)`);
   db.exec(`CREATE TABLE IF NOT EXISTS report_targets (client_id TEXT NOT NULL REFERENCES clients(id) ON DELETE CASCADE, provider TEXT NOT NULL, target_id TEXT NOT NULL, target_name TEXT NOT NULL, PRIMARY KEY (client_id, provider))`);
+  // Vista Social: which Vista profiles belong to which client, and one weekly snapshot of their figures per client (pushed in by the weekly import)
+  db.exec(`CREATE TABLE IF NOT EXISTS vista_profiles (profile_id INTEGER PRIMARY KEY, client_id TEXT NOT NULL REFERENCES clients(id) ON DELETE CASCADE)`);
+  db.exec(`CREATE TABLE IF NOT EXISTS vista_snapshots (id INTEGER PRIMARY KEY AUTOINCREMENT, client_id TEXT NOT NULL REFERENCES clients(id) ON DELETE CASCADE, week_start TEXT NOT NULL, week_end TEXT NOT NULL, taken_at INTEGER NOT NULL, profiles TEXT NOT NULL, UNIQUE (client_id, week_end))`);
   db.exec(`CREATE TABLE IF NOT EXISTS report_oauth_state (state TEXT PRIMARY KEY, client_id TEXT NOT NULL, user_email TEXT NOT NULL, created_at INTEGER NOT NULL)`);
   db.exec(`CREATE TABLE IF NOT EXISTS report_cache (client_id TEXT PRIMARY KEY REFERENCES clients(id) ON DELETE CASCADE, payload TEXT NOT NULL, fetched_at INTEGER NOT NULL)`);
   db.exec("CREATE TABLE IF NOT EXISTS asset_seen (email TEXT NOT NULL, asset_id TEXT NOT NULL REFERENCES assets(id) ON DELETE CASCADE, seen_at INTEGER NOT NULL, PRIMARY KEY (email, asset_id))");
