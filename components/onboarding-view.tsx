@@ -86,7 +86,8 @@ export default function OnboardingView({ clientId, steps, admin }: { clientId: s
     setBusy("");
     if (!r.ok) { setErr((e) => ({ ...e, [step.key]: d.error ?? "Something went wrong" })); return; }
     setSaved(`${step.key}:${note}`);
-    if (admin) router.refresh(); else await afterClientSave(router);
+    // a step that was already done is just being edited: stay where they are
+    if (admin || step.status === "done") router.refresh(); else await afterClientSave(router);
   }
   const set = (step: string, key: string, v: string | boolean) => setDrafts((d) => ({ ...d, [step]: { ...d[step], [key]: v } }));
 
