@@ -1,6 +1,5 @@
 import Link from "next/link";
 import ProjectCards from "./project-cards";
-import MessageTeam from "./message-team";
 import type { Card } from "@/lib/dashboard";
 
 export type NextSession = { startAt: string; endAt: string; roomName: string; manageUrl: string | null; calendarUrl: string | null };
@@ -20,7 +19,11 @@ export type HomeProps = {
   switcher: Switch[]; selected: string;
   needs: Need[]; changes: { total: number; items: Need[] } | null; lastOpened: { id: string; name: string; project: string } | null;
   projectsOn: boolean; reviewOn: boolean; dashboards: Card[]; reviewProjects: ReviewProject[];
-  upcoming: NextSession[]; bookingCount: number; messageClients: { id: string; name: string }[];
+  upcoming: NextSession[]; bookingCount: number;
+  // setup progress, what we're doing for each client, the team's office-hours status, and the live chat
+  progress: { done: number; total: number } | null;
+  services: { client: string; items: string[] }[];
+  team: { open: boolean; hours: string };
   reports: HomeReports | null;
 };
 
@@ -73,12 +76,39 @@ export default function ClientHome(p: HomeProps) {
         </section>
       )}
 
+
+      {p.progress && p.progress.total > 0 && p.progress.done < p.progress.total && (
+        <section className="csec home-panel">
+          <div className="csec-head"><h2 className="csec-name">Setting up your account</h2><span className="spacer" /><Link href="/onboarding" className="btn-like">Continue</Link></div>
+          <div style={{ display: "flex", alignItems: "center", gap: 12 }}>
+            <div className="bar" style={{ flex: 1, maxWidth: 360 }} aria-hidden><i style={{ width: `${Math.round((p.progress.done / p.progress.total) * 100)}%` }} /></div>
+            <span className="badge">{p.progress.done} of {p.progress.total} steps done</span>
+          </div>
+        </section>
+      )}
+
       {p.lastOpened && (
         <section className="csec home-panel">
           <div className="csec-head"><h2 className="csec-name">Pick up where you left off</h2></div>
           <Link href={`/asset/${p.lastOpened.id}`} className="vrow" style={{ ...rowStyle, maxWidth: 820 }}>
             <strong style={{ fontSize: 14 }}>{p.lastOpened.name}</strong> <span className="badge" style={{ marginLeft: 8 }}>{p.lastOpened.project}</span>
           </Link>
+        </section>
+      )}
+
+      {p.services.length > 0 && (
+        <section className="csec home-panel">
+          <div className="csec-head"><h2 className="csec-name">What we&apos;re doing for you</h2></div>
+          <div style={{ display: "grid", gap: 12 }}>
+            {p.services.map((s) => (
+              <div key={s.client}>
+                {p.services.length > 1 && <strong style={{ fontSize: 14 }}>{s.client}</strong>}
+                <div style={{ display: "flex", gap: 8, flexWrap: "wrap", marginTop: p.services.length > 1 ? 6 : 0 }}>
+                  {s.items.map((x) => <span key={x} className="pill">{x}</span>)}
+                </div>
+              </div>
+            ))}
+          </div>
         </section>
       )}
 
@@ -116,14 +146,15 @@ export default function ClientHome(p: HomeProps) {
         ) : <p className="badge" style={{ margin: 0 }}>{p.bookingCount > 0 ? "Nothing coming up. Past sessions are under View all." : "Nothing booked yet."}</p>}
       </section>
 
-      {p.messageClients.length > 0 && (
-        <section className="csec home-panel">
-          <div className="csec-head"><h2 className="csec-name">Message the team</h2></div>
-          <MessageTeam clients={p.messageClients} />
-        </section>
-      )}
       </div>
-      <aside className="home-side" aria-label="Reports">{p.reports && <SideReports reports={p.reports} />}</aside>
+      <aside className="home-side" aria-label="Reports">
+        <section className="csec home-panel">
+          <div className="csec-head"><h2 className="csec-name">Your team</h2></div>
+          <p className="badge" style={{ margin: "0 0 8px" }}>Lasting Media · hello@lastingmedia.com</p>
+          <p className="badge" style={{ margin: "0 0 10px" }}>{p.team.open ? <><span style={{ color: "var(--ok)" }}>●</span> We&apos;re online now.</> : `We're away right now. Office hours: ${p.team.hours}.`}</p>
+        </section>
+        {p.reports && <SideReports reports={p.reports} />}
+      </aside>
       </div>
     </div></div>
   );
@@ -153,7 +184,7 @@ function SideReports({ reports }: { reports: HomeReports }) {
   };
   return (
     <>
-      {section(<h2 className="csec-name">Socials</h2>, reports.social)}
+      {section(<h2 className="csec-name">Social media</h2>, reports.social)}
       {section(/* eslint-disable-next-line @next/next/no-img-element */ <img src="/brand/youtube.png" alt="YouTube" style={{ height: 20, width: 20 }} />, reports.yt)}
       {section(/* eslint-disable-next-line @next/next/no-img-element */ <img src="/brand/google-analytics.png" alt="Google Analytics" style={{ height: 20, width: "auto" }} />, reports.ga)}
     </>

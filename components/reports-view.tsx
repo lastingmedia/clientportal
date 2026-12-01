@@ -8,7 +8,9 @@ type VistaData = {
   mapped: number[]; isOwner: boolean; previous: Record<string, number> | null;
   latest: { weekStart: string; weekEnd: string; takenAt: number; profiles: VistaProfile[]; totals: Record<string, number> } | null;
 };
-const VISTA_LABELS: Record<string, string> = { followers: "Followers (end of week)", reach: "Reach", impressions: "Impressions", engagement: "Engagement", views: "Views", profile_views: "Profile views", comments: "Comments" };
+// Plain-language labels; the explanation sits under each name, and in the tooltip.
+const VISTA_LABELS: Record<string, string> = { followers: "Followers", reach: "Reach", impressions: "Impressions", engagement: "Engagement", views: "Video views", profile_views: "Profile visits", comments: "Comments" };
+const VISTA_HELP: Record<string, string> = { followers: "People following the account at the end of the week", reach: "Different people who saw your posts", impressions: "Times your posts were shown, including repeat views", engagement: "Likes, comments and shares", views: "Times your videos were played", profile_views: "Times someone opened your profile", comments: "Comments left on your posts" };
 
 export type ReportsProps = {
   clients: { id: string; name: string }[]; selected: string; configured: boolean; connected: boolean;
@@ -17,8 +19,10 @@ export type ReportsProps = {
   vista: VistaData; clientId: string;
 };
 
-const GA_LABELS: Record<string, string> = { users: "Users", sessions: "Sessions", views: "Page views", engaged: "Engaged sessions" };
-const YT_LABELS: Record<string, string> = { views: "Views", estimatedMinutesWatched: "Minutes watched", subscribersGained: "Subscribers gained", likes: "Likes" };
+const GA_LABELS: Record<string, string> = { users: "Visitors", sessions: "Visits", views: "Pages viewed", engaged: "Engaged visits" };
+const GA_HELP: Record<string, string> = { users: "Different people who came to the website", sessions: "Each time someone came to the website", views: "Pages people looked at", engaged: "Visits where someone stayed a while or interacted" };
+const YT_LABELS: Record<string, string> = { views: "Views", estimatedMinutesWatched: "Minutes watched", subscribersGained: "New subscribers", likes: "Likes" };
+const YT_HELP: Record<string, string> = { views: "Times your videos were played", estimatedMinutesWatched: "Total time people spent watching", subscribersGained: "People who subscribed in the period", likes: "Likes on your videos" };
 
 // The change from the previous 28 days, as a readable percentage.
 function change(now: number, before: number) {
@@ -27,7 +31,7 @@ function change(now: number, before: number) {
   return `${p > 0 ? "+" : ""}${p}%`;
 }
 
-function Table({ title, logo, name, current, previous, labels }: { title: string; logo: string; name: string; current: Record<string, number>; previous: Record<string, number>; labels: Record<string, string> }) {
+function Table({ title, logo, name, current, previous, labels, help }: { title: string; logo: string; name: string; current: Record<string, number>; previous: Record<string, number>; labels: Record<string, string>; help: Record<string, string> }) {
   return (
     <section className="csec home-panel">
       <div className="csec-head">
@@ -40,7 +44,7 @@ function Table({ title, logo, name, current, previous, labels }: { title: string
         <tbody>
           {Object.keys(labels).map((k) => (
             <tr key={k} style={{ borderTop: "1px solid var(--line)" }}>
-              <td style={{ padding: "8px 0" }}>{labels[k]}</td>
+              <td style={{ padding: "8px 0" }}>{labels[k]}<div className="badge" style={{ margin: 0, fontSize: 12 }}>{help[k]}</div></td>
               <td style={{ textAlign: "right", fontWeight: 600 }}>{(current[k] ?? 0).toLocaleString()}</td>
               <td style={{ textAlign: "right", color: "var(--dim)" }}>{(previous[k] ?? 0).toLocaleString()}</td>
               <td style={{ textAlign: "right" }}>{change(current[k] ?? 0, previous[k] ?? 0)}</td>
@@ -142,8 +146,8 @@ export default function ReportsView(p: ReportsProps) {
       {hasFigures && p.figures && (
         <>
           <div className="report-grid">
-          {p.figures.ga4 && <Table title="Google Analytics" logo="/brand/google-analytics.png" name={p.figures.ga4.name} current={p.figures.ga4.current} previous={p.figures.ga4.previous} labels={GA_LABELS} />}
-          {p.figures.youtube && <Table title="YouTube" logo="/brand/youtube.png" name={p.figures.youtube.name} current={p.figures.youtube.current} previous={p.figures.youtube.previous} labels={YT_LABELS} />}
+          {p.figures.ga4 && <Table title="Google Analytics" logo="/brand/google-analytics.png" name={p.figures.ga4.name} current={p.figures.ga4.current} previous={p.figures.ga4.previous} labels={GA_LABELS} help={GA_HELP} />}
+          {p.figures.youtube && <Table title="YouTube" logo="/brand/youtube.png" name={p.figures.youtube.name} current={p.figures.youtube.current} previous={p.figures.youtube.previous} labels={YT_LABELS} help={YT_HELP} />}
           </div>
           <p className="badge" style={{ margin: "0 0 12px" }}>Updated {new Date(p.figures.fetchedAt).toLocaleString()}. Figures refresh about every six hours.</p>
           <button className="linkbtn" disabled={busy} onClick={disconnect}>Disconnect Google account</button>
@@ -192,7 +196,7 @@ function VistaPanel({ data, clientId }: { data: VistaData; clientId: string }) {
       <div className="badge" style={{ margin: "10px 0 2px", fontSize: 12 }}>This week</div>
       {Object.keys(VISTA_LABELS).map((k) => (
         <div key={k} style={{ display: "flex", justifyContent: "space-between", padding: "9px 0", borderTop: "1px solid var(--line)", fontSize: 14 }}>
-          <span>{VISTA_LABELS[k]}</span><strong style={{ fontWeight: 600 }}>{(values[k] ?? 0).toLocaleString()}</strong>
+          <span>{VISTA_LABELS[k]}<span className="badge" style={{ display: "block", fontSize: 12 }}>{VISTA_HELP[k]}</span></span><strong style={{ fontWeight: 600 }}>{(values[k] ?? 0).toLocaleString()}</strong>
         </div>
       ))}
     </section>

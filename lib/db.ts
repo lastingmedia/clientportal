@@ -421,6 +421,13 @@ function open() {
   // development only: emails that would have been sent are kept here so they can be read at /dev/mail instead of in the server's terminal
   db.exec(`CREATE TABLE IF NOT EXISTS dev_mail (id INTEGER PRIMARY KEY AUTOINCREMENT, to_addr TEXT NOT NULL, subject TEXT NOT NULL, body TEXT NOT NULL, extra TEXT, created_at INTEGER NOT NULL)`);
   if (!has("users", "phone")) db.exec("ALTER TABLE users ADD COLUMN phone TEXT"); // optional contact number, used to pre-fill the booking form
+  // Chrome alerts: each team member's browser subscription (the keys are generated once, and kept with the other secrets)
+  db.exec(`CREATE TABLE IF NOT EXISTS push_subscriptions (endpoint TEXT PRIMARY KEY, email TEXT NOT NULL, p256dh TEXT NOT NULL, auth TEXT NOT NULL, created_at INTEGER NOT NULL)`);
+  if (!has("client_messages", "from_team")) {
+    db.exec("ALTER TABLE client_messages ADD COLUMN from_team INTEGER NOT NULL DEFAULT 0"); // 1 when the team wrote it
+    db.exec("ALTER TABLE client_messages ADD COLUMN seen_by_team INTEGER NOT NULL DEFAULT 0");
+    db.exec("ALTER TABLE client_messages ADD COLUMN seen_by_client INTEGER NOT NULL DEFAULT 0");
+  }
   if (!has("clients", "showcase")) db.exec("ALTER TABLE clients ADD COLUMN showcase TEXT"); // the services we give this client, as a JSON list of keys from lib/clients.ts SHOWCASE
   if (!has("users", "home_seen_at")) db.exec("ALTER TABLE users ADD COLUMN home_seen_at INTEGER"); // when the person last opened their home page, for "since your last visit"
   if (!has("users", "tour_done_at")) db.exec("ALTER TABLE users ADD COLUMN tour_done_at INTEGER"); // when the first-visit tour was finished or exited

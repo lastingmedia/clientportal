@@ -8,7 +8,7 @@ import Menu from "./menu";
 
 // The slim dark navigation rail down the left edge (as in Frame.io).
 // Top: Home, Projects, Studio Bookings, Search. Bottom: Notifications, Help, and the user menu (account settings, sign out).
-export default function Rail({ email, owner, role, initial, avatarUrl, services, studio, pending = 0 }: { email: string; owner: boolean; role: string; initial: string; avatarUrl?: string | null; services: string[]; studio: "admin" | null; pending?: number }) {
+export default function Rail({ email, owner, role, initial, avatarUrl, services, studio, pending = 0, chatWaiting = 0 }: { email: string; owner: boolean; role: string; initial: string; avatarUrl?: string | null; services: string[]; studio: "admin" | null; pending?: number; chatWaiting?: number }) {
   const path = usePathname();
   const listView = useSearchParams().get("view") === "list";
   const review = services.includes("review"); // the team always has it

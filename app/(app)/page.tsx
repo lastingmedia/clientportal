@@ -17,6 +17,9 @@ import { nowLocal } from "@/lib/studio/time";
 import { db } from "@/lib/db";
 import { canReports, reportClients } from "@/lib/reports/access";
 import { snapshotsFor, totalsOf } from "@/lib/reports/vista";
+import { officeHoursText, officeOpen } from "@/lib/office-hours";
+import { onboardingFor } from "@/lib/onboarding";
+import { showcaseOf } from "@/lib/clients";
 import { figures, isConnected, targetsFor } from "@/lib/reports/google";
 
 export const dynamic = "force-dynamic";
@@ -110,7 +113,11 @@ async function clientHome(user: User, clientParam: string | undefined) {
       social: { items: social, note: social.length ? null : "Vista figures appear here after the first weekly import.", period: "this week" },
     };
   }
-  const messageClients = [...clients.filter((c) => c.id === clientId), ...clients.filter((c) => c.id !== clientId)].map((c) => ({ id: c.id, name: c.name }));
+  // setup progress across this person's clients (the form steps they fill in)
+  const forms = clients.flatMap((c) => onboardingFor(c.id).steps.filter((st) => st.kind === "form"));
+  const progress = forms.length ? { done: forms.filter((st) => st.status === "done").length, total: forms.length } : null;
+  // what we're doing for each client, from the services checked on their details
+  const services = clients.map((c) => ({ client: c.name, items: showcaseOf((db.prepare("SELECT showcase FROM clients WHERE id = ?").get(c.id) as { showcase: string | null } | undefined)?.showcase) })).filter((x) => x.items.length > 0);
   return (
     <>
       <TopBar centerSearch brand="Lasting Media" />
@@ -118,7 +125,8 @@ async function clientHome(user: User, clientParam: string | undefined) {
         switcher={clients} selected={clientId ?? ""} needs={needs}
         changes={changes && { total: changes.total, items: changes.items }} lastOpened={lastOpened(user)}
         projectsOn={hasService(user, "projects") || reviewOn} reviewOn={reviewOn} dashboards={dashboards} reviewProjects={reviewProjects}
-        upcoming={upcoming} bookingCount={mine.length} messageClients={messageClients} reports={reports} />
+        upcoming={upcoming} bookingCount={mine.length} reports={reports}
+        progress={progress} services={services} team={{ open: officeOpen(), hours: officeHoursText() }} />
     </>
   );
 }

@@ -2,23 +2,63 @@ import { randomUUID } from "node:crypto";
 import { db } from "./db";
 import type { User } from "./auth";
 import { clientsOfPerson } from "./clients";
-import { sendMail } from "./mail";
 import { log } from "./log";
 import { personName } from "./format";
+import { officeOpen } from "./office-hours";
 
-// Where a client's messages go: the team's shared inbox.
-export const TEAM_INBOX = "hello@lastingmedia.com";
+export type ChatMessage = { id: string; fromTeam: boolean; body: string; at: number; author: string };
 
-// A client's message from their home page: kept on record, and emailed to the team inbox with the client as the reply-to.
-export async function sendToTeam(user: User, clientId: string, body: string): Promise<{ ok: true } | { error: string; status: number }> {
-  const text = body.replace(/\r\n/g, "\n").trim().slice(0, 2000);
+const clean = (body: string) => body.replace(/\r\n/g, "\n").trim().slice(0, 2000);
+
+// A client's message: kept in the conversation, shown to the team in the portal, and emailed to the team inbox.
+export async function sendToTeam(user: User, clientId: string, body: string): Promise<{ ok: true; message: ChatMessage } | { error: string; status: number }> {
+  const text = clean(body);
   if (!text) return { error: "Write a message first.", status: 400 };
   const client = clientsOfPerson(user.email).find((c) => c.id === clientId);
   if (!client) return { error: "forbidden", status: 403 };
-  db.prepare("INSERT INTO client_messages (id, client_id, author_email, body, created_at) VALUES (?, ?, ?, ?, ?)").run(randomUUID(), clientId, user.email, text, Date.now());
+  const id = randomUUID(), now = Date.now();
+  db.prepare("INSERT INTO client_messages (id, client_id, author_email, body, created_at, from_team, seen_by_client) VALUES (?, ?, ?, ?, ?, 0, 1)").run(id, clientId, user.email, text, now);
   const who = personName(user.email);
-  const subject = `${client.name}: message from ${who}`;
-  const note = `${who} (${user.email}) wrote from ${client.name}:\n\n${text}\n\nReply to this email to answer them.`;
-  sendMail(TEAM_INBOX, subject, note, { replyTo: user.email }).catch((e) => log.error("client message email failed", e));
-  return { ok: true };
+  return { ok: true, message: { id, fromTeam: false, body: text, at: now, author: who } };
+}
+
+// The team answers in the portal. The client is emailed a link, since they may not be signed in.
+export async function postTeamReply(user: User, clientId: string, body: string): Promise<{ ok: true; message: ChatMessage } | { error: string; status: number }> {
+  const text = clean(body);
+  if (!text) return { error: "Write a reply first.", status: 400 };
+  const c = db.prepare("SELECT name FROM clients WHERE id = ? AND internal = 0").get(clientId) as { name: string } | undefined;
+  if (!c) return { error: "not found", status: 404 };
+  const id = randomUUID(), now = Date.now();
+  db.prepare("INSERT INTO client_messages (id, client_id, author_email, body, created_at, from_team, seen_by_team) VALUES (?, ?, ?, ?, ?, 1, 1)").run(id, clientId, user.email, text, now);
+  return { ok: true, message: { id, fromTeam: true, body: text, at: now, author: "Lasting Media" } };
+}
+
+// The conversation with one client, oldest first. Reading it marks the other side's messages as seen.
+export function conversation(clientId: string, side: "client" | "team", limit = 100): ChatMessage[] {
+  const rows = db.prepare("SELECT id, from_team, body, created_at, author_email FROM client_messages WHERE client_id = ? ORDER BY created_at DESC LIMIT ?").all(clientId, limit) as
+    { id: string; from_team: number; body: string; created_at: number; author_email: string }[];
+  if (side === "team") db.prepare("UPDATE client_messages SET seen_by_team = 1 WHERE client_id = ? AND from_team = 0").run(clientId);
+  else db.prepare("UPDATE client_messages SET seen_by_client = 1 WHERE client_id = ? AND from_team = 1").run(clientId);
+  return rows.reverse().map((r) => ({ id: r.id, fromTeam: r.from_team === 1, body: r.body, at: r.created_at, author: r.from_team ? "Lasting Media" : personName(r.author_email) }));
+}
+
+// For the client's home: whether the team is in office hours, and the conversation.
+export function chatFor(clientId: string, email: string) {
+  return { open: officeOpen(), messages: conversation(clientId, "client") };
+}
+
+// The team's inbox: every client with messages, the latest first, and how many are waiting for a reply.
+export function teamInbox(): { clientId: string; clientName: string; last: string; lastAt: number; waiting: number }[] {
+  const rows = db.prepare(`SELECT c.id AS clientId, c.name AS clientName,
+      (SELECT body FROM client_messages m WHERE m.client_id = c.id ORDER BY created_at DESC LIMIT 1) AS last,
+      (SELECT MAX(created_at) FROM client_messages m WHERE m.client_id = c.id) AS lastAt,
+      (SELECT COUNT(*) FROM client_messages m WHERE m.client_id = c.id AND m.from_team = 0 AND m.seen_by_team = 0) AS waiting
+    FROM clients c WHERE c.id IN (SELECT client_id FROM client_messages) AND c.internal = 0 ORDER BY lastAt DESC`).all() as
+    { clientId: string; clientName: string; last: string; lastAt: number; waiting: number }[];
+  return rows;
+}
+
+// How many client messages the team hasn't looked at yet (shown on the Messages item in the left menu).
+export function unseenChats(): number {
+  return (db.prepare("SELECT COUNT(*) AS n FROM client_messages WHERE from_team = 0 AND seen_by_team = 0").get() as { n: number }).n;
 }

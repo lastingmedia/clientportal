@@ -1,13 +1,27 @@
 import { guard, json } from "@/lib/guard";
 import { limited } from "@/lib/ratelimit";
-import { sendToTeam } from "@/lib/messages";
+import { clientsOfPerson } from "@/lib/clients";
+import { chatFor, conversation, sendToTeam } from "@/lib/messages";
+import { officeOpen } from "@/lib/office-hours";
 
-// A client writes to the team from their home page.
+export const dynamic = "force-dynamic";
+
+// The conversation with a client. The client's people see their own client's; the team sees any client's.
+export async function GET(req: Request) {
+  const g = await guard(req);
+  if ("error" in g) return g.error;
+  const clientId = new URL(req.url).searchParams.get("clientId") ?? "";
+  if (g.user.owner) return json({ open: officeOpen(), messages: conversation(clientId, "team") });
+  if (!clientsOfPerson(g.user.email).some((c) => c.id === clientId)) return json({ error: "forbidden" }, 403);
+  return json(chatFor(clientId, g.user.email));
+}
+
+// A client writes to the team.
 export async function POST(req: Request) {
   const g = await guard(req, { write: true });
   if ("error" in g) return g.error;
-  if (limited(`message:${g.user.email}`, 20, 3600_000)) return json({ error: "You've sent a lot of messages. Please try again later." }, 429);
+  if (limited(`message:${g.user.email}`, 30, 3600_000)) return json({ error: "You've sent a lot of messages. Please try again later." }, 429);
   const b = (await req.json().catch(() => ({}))) as { clientId?: unknown; body?: unknown };
   const r = await sendToTeam(g.user, String(b.clientId ?? ""), String(b.body ?? ""));
-  return "error" in r ? json({ error: r.error }, r.status) : json({ ok: true });
+  return "error" in r ? json({ error: r.error }, r.status) : json({ ok: true, message: r.message, open: officeOpen() });
 }
