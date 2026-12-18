@@ -1,4 +1,5 @@
 "use client";
+import { featureOn } from "@/lib/features";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import Modal from "./modal";
@@ -6,7 +7,7 @@ import Modal from "./modal";
 const CLIENT_TYPES = ["Retainer", "Project", "Studio"];
 const SHOWCASE = ["Studio Production", "Media Post-Production", "Social Media Development", "YouTube Development", "Creator Representation"];
 // the portal modules a client can have (the same keys as lib/services.ts)
-const PORTAL = [["review", "Review"], ["projects", "Project dashboard"], ["booking", "Studio booking"], ["reports", "Reports"]] as const;
+const PORTAL = ([["review", "Review"], ["projects", "Project dashboard"], ["booking", "Studio booking"], ["reports", "Reports"]] as const).filter(([k]) => featureOn(k));
 
 // Adding a new client. The team sets the essentials; the first contact then gets an invitation to set up their portal account,
 // and is walked through onboarding (their details, brand and approvals) when they sign in.
@@ -15,7 +16,7 @@ export default function ClientDialog({ onClose }: { onClose: () => void }) {
   const [name, setName] = useState("");
   const [clientType, setClientType] = useState("");
   const [showcase, setShowcase] = useState<string[]>([]);
-  const [services, setServices] = useState<string[]>(["review"]);
+  const [services, setServices] = useState<string[]>(["booking"]);
   const [contactName, setContactName] = useState("");
   const [contactEmail, setContactEmail] = useState("");
   const [notes, setNotes] = useState("");

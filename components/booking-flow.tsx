@@ -74,6 +74,9 @@ export function DayCalendar({ month, onMonth, open, selected, onPick, today, las
 export default function BookingFlow() {
   const [cfg, setCfg] = useState<Config | null>(null);
   const [step, setStep] = useState<"pick" | "details" | "pay" | "confirming" | "done">("pick");
+  // each step starts at its top: the page scrolls back up when the step changes (the scroll area is the app's content pane)
+  const topRef = useRef<HTMLDivElement>(null);
+  useEffect(() => { if (step !== "pick") topRef.current?.scrollIntoView({ block: "start" }); }, [step]);
   const [roomId, setRoomId] = useState(0);
   const [hours, setHours] = useState(2);
   const [date, setDate] = useState(""); // the day comes first; nothing is chosen until the customer picks one
@@ -195,7 +198,7 @@ export default function BookingFlow() {
   const card = { background: "var(--panel)", borderRadius: 12, padding: 18, marginBottom: 16 } as const;
   const hasLooks = cfg.looks.length > 0, num = hasLooks ? 1 : 0; // the look step, when there is one, is step 1
   return (
-    <div>
+    <div ref={topRef}>
       <h1 style={{ marginBottom: 4 }}>Book a session</h1>
       <p className="badge" style={{ margin: "0 0 18px" }}>Times are studio time ({cfg.timezone.replace("_", " ")}).</p>
 
@@ -211,7 +214,7 @@ export default function BookingFlow() {
             <div style={card}>
               <strong style={{ display: "block", marginBottom: 4 }}>1. Choose a look</strong>
               <span className="badge" style={{ display: "block", margin: "0 0 10px" }}>Which setup would you like for your session?</span>
-              <div role="radiogroup" aria-label="Studio look" style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(140px, 1fr))", gap: 12 }}>
+              <div role="radiogroup" aria-label="Studio look" className="look-grid">
                 {cfg.looks.map((l) => (
                   <button key={l.slot} type="button" role="radio" aria-checked={look === l.label} onClick={() => setLook(l.label)} style={{ padding: 0, overflow: "hidden", textAlign: "left", outline: look === l.label ? "3px solid var(--accent)" : undefined, outlineOffset: 2 }}>
                     {/* eslint-disable-next-line @next/next/no-img-element */}
@@ -222,10 +225,12 @@ export default function BookingFlow() {
               </div>
             </div>
           )}
+          <div className="pick-grid">
           <div style={card}>
             <strong style={{ display: "block", marginBottom: 10 }}>{num + 1}. Choose a day</strong>
             <DayCalendar month={month} onMonth={setMonth} open={openDays} selected={date} onPick={setDate} today={today()} lastMonth={lastMonth} />
           </div>
+          <div className="pick-side">
           <div style={card}>
             <strong style={{ display: "block", marginBottom: 4 }}>{num + 2}. How many hours?</strong>
             <span className="badge" style={{ display: "block", margin: "0 0 8px" }}>4 to 7 hours books at the half-day rate, 8 at the full-day rate.</span>
@@ -247,6 +252,8 @@ export default function BookingFlow() {
             <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
               {slots?.map((s) => <button key={s} type="button" className={s === start ? "primary" : ""} onClick={() => setStart(s)}>{clock(s)}</button>)}
             </div>
+          </div>
+          </div>
           </div>
           {err && <span className="err" role="alert" style={{ display: "block", marginBottom: 10 }}>{err}</span>}
           <button className="primary" disabled={!start || (hasLooks && !look)} onClick={() => { setErr(""); setStep("details"); }}>Continue</button>

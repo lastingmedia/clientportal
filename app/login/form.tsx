@@ -68,7 +68,7 @@ export default function LoginForm({ next }: { next: string }) {
           <button type="button" className="linkbtn" onClick={() => { setErr(""); setMode("login"); }}>Back to sign in</button>
         </form>
       )}
-      <a href="/help" className="linkbtn" style={{ textAlign: "center" }}>New here? How reviewing works</a>
+      <a href="/help" className="linkbtn" style={{ textAlign: "center" }}>New here? Read the help guide</a>
     </div>
   );
 }

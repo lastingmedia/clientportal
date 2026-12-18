@@ -1,3 +1,4 @@
+import { featureOn } from "./features";
 import { randomUUID } from "node:crypto";
 import { db } from "./db";
 import { accountFor, adminEmails, avatarUrl, type User } from "./auth";
@@ -67,7 +68,7 @@ export function createClient(name: unknown, by: string, notes?: unknown, clientT
   if (db.prepare("SELECT 1 FROM clients WHERE lower(name) = lower(?)").get(n)) return { error: "A client with that name already exists", status: 409 };
   const id = randomUUID();
   db.prepare("INSERT INTO clients (id, name, notes, client_type, created_by, updated_at) VALUES (?, ?, ?, ?, ?, ?)").run(id, n, clean(notes, 2000) || null, clean(clientType, 40), by, Date.now());
-  setClientServices(id, ["review"]); // new clients start with Review; switch others on from the client page
+  setClientServices(id, ["booking"]); // new clients start with Studio booking; other modules are switched on from the client page when they are back
   return id;
 }
 
@@ -163,7 +164,7 @@ export async function addClientMembers(base: string | null, clientId: string, em
       const setup = acct && !acct.password_hash ? issueLink(base, to, "invite") : null;
       const welcome = opts.onboarding;
       const text = welcome
-        ? `Welcome to Lasting Media!\n\nWe've set up your portal for ${c.name}.\n\nFirst, set your password (the link works once and expires in 7 days): [Click Here](${setup ?? `${base}/`})\n\nThen you'll be guided through a few short steps: your details, your brand, and who gives final approval. It takes about ten minutes, and you can save as you go.`
+        ? `Welcome to Lasting Media!\n\nWe've set up your portal for ${c.name}.\n\nFirst, set your password (the link works once and expires in 7 days): [Click Here](${setup ?? `${base}/`})${featureOn("onboarding") ? "\n\nThen you'll be guided through a few short steps: your details, your brand, and who gives final approval. It takes about ten minutes, and you can save as you go." : ""}`
         : setup
           ? `${byName} gave you access to ${c.name}'s projects.\n\nFirst, set your password (the link works once and expires in 7 days):\n\n${setup}\n\nThen open your projects: ${base}/`
           : `${byName} gave you access to ${c.name}'s projects.\n\nOpen them: ${base}/\n\nSign in with this email address (${to}) and your password.`;

@@ -2,6 +2,7 @@ import { db } from "./db";
 import { syncMailchimp } from "./mailchimp";
 import { updateClient } from "./clients";
 import type { User } from "./auth";
+import { featureOn } from "./features";
 import { clientServices, type ServiceKey } from "./services";
 import { setMarketingConsent } from "./users";
 import { recordAlert } from "./alerts";
@@ -77,7 +78,7 @@ export function onboardingFor(clientId: string): Onboarding {
 
 // How many things the signed-in client still has to fill in (team steps are ours to do, so they don't count).
 export function onboardingPending(user: User): number {
-  if (user.owner) return 0;
+  if (user.owner || !featureOn("onboarding")) return 0;
   const ids = db.prepare("SELECT c.id FROM clients c JOIN client_members m ON m.client_id = c.id WHERE m.email = ? AND c.internal = 0 AND c.archived = 0").all(user.email) as { id: string }[];
   return ids.reduce((n, c) => n + onboardingFor(c.id).steps.filter((s) => s.kind === "form" && s.status !== "done").length, 0);
 }

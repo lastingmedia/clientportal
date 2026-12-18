@@ -1,3 +1,4 @@
+import { featureOn } from "@/lib/features";
 import { redirect } from "next/navigation";
 import OnboardingView from "@/components/onboarding-view";
 import TopBar from "@/components/topbar";
@@ -11,7 +12,7 @@ export const dynamic = "force-dynamic";
 export default async function OnboardingPage() {
   const user = await currentUser();
   if (!user) redirect(`/login?next=${encodeURIComponent("/onboarding")}`);
-  if (user.owner) redirect("/");
+  if (user.owner || !featureOn("onboarding")) redirect("/");
   const lists = clientsOfPerson(user.email).map((c) => ({ ...c, ob: onboardingFor(c.id) })).filter((c) => c.ob.total > 0);
   return (
     <>

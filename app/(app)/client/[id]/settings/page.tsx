@@ -6,7 +6,7 @@ import { currentUser } from "@/lib/auth";
 import { clientMembers, getClient, listClients } from "@/lib/clients";
 import { timeAgo } from "@/lib/format";
 import { listProjects } from "@/lib/projects";
-import { SERVICES, clientServices } from "@/lib/services";
+import { VISIBLE_SERVICES, clientServices } from "@/lib/services";
 import { onboardingFor } from "@/lib/onboarding";
 
 export const dynamic = "force-dynamic";
@@ -27,7 +27,7 @@ export default async function ClientSettingsPage({ params, searchParams }: { par
     <>
       <TopBar><Link href="/">All Clients</Link><span className="sep">/</span><Link href={`/client/${id}`}>{client.name}</Link><span className="sep">/</span><span className="cur">Settings</span></TopBar>
       <div className="content"><div className="page">
-        <ClientView mode="settings" client={client} onboarding={onboardingFor(id)} services={SERVICES.map((s) => ({ ...s, on: enabled.includes(s.key) }))} members={clientMembers(id)} projects={projects} others={listClients(user).map((c) => ({ id: c.id, name: c.name, internal: c.internal, people: c.people }))} />
+        <ClientView mode="settings" client={client} onboarding={onboardingFor(id)} services={VISIBLE_SERVICES.map((s) => ({ ...s, on: enabled.includes(s.key) }))} members={clientMembers(id)} projects={projects} others={listClients(user).map((c) => ({ id: c.id, name: c.name, internal: c.internal, people: c.people }))} />
       </div></div>
     </>
   );

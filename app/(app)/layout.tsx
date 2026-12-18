@@ -10,9 +10,22 @@ import { studioPaused } from "@/lib/studio/live";
 import { tourSeen, tourSteps } from "@/lib/tour";
 import Tour from "@/components/tour";
 import SetupGate from "@/components/setup-gate";
+import { headers } from "next/headers";
+import { redirect } from "next/navigation";
+import { FEATURES } from "@/lib/features";
+
+// Pages of switched-off modules send people home (lib/features.ts). The pages themselves are kept.
+const HIDDEN_PATHS: [string, string[]][] = [
+  ["review", ["/project/", "/asset/", "/search"]],
+  ["projects", ["/projects"]],
+  ["reports", ["/reports"]],
+  ["onboarding", ["/onboarding"]],
+];
 
 // Everything behind sign-in shares this frame: the navigation rail on the left, the page on the right.
 export default async function AppLayout({ children }: { children: React.ReactNode }) {
+  const path = (await headers()).get("x-pathname") ?? "";
+  if (HIDDEN_PATHS.some(([key, prefixes]) => FEATURES[key] === false && prefixes.some((p) => path === p.replace(/\/$/, "") || path.startsWith(p)))) redirect("/");
   const user = await currentUser();
   // each page redirects itself (keeping its own address as the post-login destination), so just render through
   if (!user) return <>{children}</>;

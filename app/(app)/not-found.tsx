@@ -11,7 +11,7 @@ export default function NotFound() {
       <p>It may have been moved or deleted, or it may not be shared with you. If you followed a link from an email, check that you&apos;re signed in with the address the invitation was sent to.</p>
       <div className="row" style={{ justifyContent: "center", gap: 10 }}>
         <Link href="/" className="button-link primary">Back to your projects</Link>
-        <Link href="/help" className="button-link">How reviewing works</Link>
+        <Link href="/help" className="button-link">Help</Link>
       </div>
     </div></div>
   );

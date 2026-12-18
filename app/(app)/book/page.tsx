@@ -10,8 +10,8 @@ export default function BookPage() {
   return (
     <>
       <TopBar brand="Lasting Media" noSearch />
-      <div className="content"><div className="page" style={{ maxWidth: 880 }}>
-        <section className="csec home-panel" style={{ maxWidth: 720 }}>
+      <div className="content"><div className="page" style={{ maxWidth: "none" }}>
+        <section className="csec home-panel" style={{ width: "100%", maxWidth: "none" }}>
           <BookingFlow />
         </section>
       </div></div>

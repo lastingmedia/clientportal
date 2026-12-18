@@ -9,7 +9,7 @@ import { currentUser, type User } from "@/lib/auth";
 import { pendingImageThumbs, pendingPdfThumbs } from "@/lib/assets";
 import { timeAgo } from "@/lib/format";
 import { listClients } from "@/lib/clients";
-import { SERVICES, clientServices, hasService } from "@/lib/services";
+import { clientServices, hasService } from "@/lib/services";
 import { listDashboards } from "@/lib/dashboard";
 import { PROJECT_FILTERS, PROJECT_SORTS, listProjects, type ProjectFilter, type ProjectSort } from "@/lib/projects";
 import { bookingsForCustomer } from "@/lib/studio/checkout";
@@ -62,7 +62,7 @@ async function clientHome(user: User, clientParam: string | undefined) {
   });
 
   const needs: Need[] = [
-    ...awaitingMyApproval(user, clientId).map((a) => ({ text: `Review and approve ${a.name} (${a.project})`, href: `/asset/${a.id}`, assetId: a.id })),
+    ...(reviewOn ? awaitingMyApproval(user, clientId) : []).map((a) => ({ text: `Review and approve ${a.name} (${a.project})`, href: `/asset/${a.id}`, assetId: a.id })),
     ...dashboards.filter((c) => c.ready > 0).map((c) => ({ text: `${c.ready} ${c.ready === 1 ? "file is" : "files are"} ready for your review in ${c.name}`, href: `/projects/${c.id}` })),
     ...mine.filter((b) => b.status === "confirmed" && b.paymentFlag).map((b) => {
       const token = tokens.get(b.id);
@@ -139,7 +139,8 @@ export default async function Dashboard({ searchParams }: { searchParams: Promis
   if (!user) redirect("/login");
   const sp = await searchParams;
   // clients land on their home; the review list (the Projects item for review clients) is the same page with ?view=list
-  if (!user.owner && one(sp.view) !== "list") return clientHome(user, one(sp.client));
+  // the team and clients without Review land on the home page; the review list only exists while Review is on
+  if (!hasService(user, "review") || (!user.owner && one(sp.view) !== "list")) return clientHome(user, one(sp.client));
   if (!hasService(user, "review")) redirect("/");
 
   // every value from the URL is checked against a whitelist before it is used

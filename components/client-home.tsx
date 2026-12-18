@@ -1,3 +1,5 @@
+import { CONTACTS } from "@/lib/contacts";
+import { featureOn } from "@/lib/features";
 import Link from "next/link";
 import ProjectCards from "./project-cards";
 import ApproveButton from "./approve-button";
@@ -36,6 +38,47 @@ export default function ClientHome(p: HomeProps) {
   const projectsLink = p.reviewOn ? "/?view=list" : "/projects";
   const chip = (on: boolean) => ({ display: "inline-flex", alignItems: "center", gap: 8, padding: "6px 12px", borderRadius: 999, border: "1px solid var(--line-2)", background: on ? "var(--accent)" : "transparent", color: on ? "var(--on-accent)" : "var(--text)", textDecoration: "none", fontSize: 13, fontWeight: on ? 600 : 500 }) as const;
   const rowStyle = { display: "block", padding: "12px 14px", textDecoration: "none", color: "inherit" } as const;
+  const bookingsPanel = (
+        <section className="csec home-panel">
+          <div className="csec-head"><h2 className="csec-name">Your studio bookings</h2><span className="spacer" /><Link href="/bookings" className="btn-like">View all</Link><Link href="/book" className="btn-like primary">Book a session</Link></div>
+          {next ? (
+            <div className="vrow" style={{ display: "block", maxWidth: 820 }}>
+              <div style={{ display: "flex", gap: 10, alignItems: "center", flexWrap: "wrap" }}>
+                <span className="badge">Next session</span>
+                <strong>{day(next.startAt)}, {clock(next.startAt)} to {clock(next.endAt)}</strong>
+                <span>{next.roomName}</span>
+                <span style={{ flex: 1 }} />
+                {next.calendarUrl && <a href={next.calendarUrl} className="btn-like">Add to calendar</a>}
+                {next.manageUrl && <a href={next.manageUrl} className="btn-like">Reschedule or cancel</a>}
+              </div>
+              {p.upcoming.length > 1 && <p className="badge" style={{ margin: "8px 0 0" }}>{p.upcoming.length - 1} more coming up</p>}
+            </div>
+          ) : <p className="badge" style={{ margin: 0 }}>{p.bookingCount > 0 ? "Nothing coming up. Past sessions are under View all." : "Nothing booked yet."}</p>}
+        </section>
+  );
+  if (!featureOn("homeExtras")) {
+    return (
+      <div className="content"><div className="page">
+        <h1 style={{ marginBottom: 14 }}>{p.greeting}{p.firstName ? `, ${p.firstName}` : ""}!</h1>
+        <div className="home-grid">
+          <div className="home-main">
+            {p.needName && (
+              <div className="banner" style={{ borderRadius: 10, marginBottom: 20 }}>Add your name so your team knows who they&apos;re working with. <Link href={p.settingsHref}>Add your name</Link></div>
+            )}
+            {bookingsPanel}
+          </div>
+          <aside className="home-side" aria-label="Contact us">
+            <section className="csec home-panel">
+              <div className="csec-head"><h2 className="csec-name">Contact us</h2></div>
+              {CONTACTS.map((c) => (
+                <p key={c.email} className="badge" style={{ margin: "0 0 10px" }}><span style={{ textDecoration: "underline" }}>{c.label}</span><br /><a href={`mailto:${c.email}`}>{c.email}</a></p>
+              ))}
+            </section>
+          </aside>
+        </div>
+      </div></div>
+    );
+  }
   return (
     <div className="content"><div className="page">
       <h1 style={{ marginBottom: 14 }}>{p.greeting}{p.firstName ? `, ${p.firstName}` : ""}!</h1>
@@ -137,22 +180,7 @@ export default function ClientHome(p: HomeProps) {
         </section>
       )}
 
-      <section className="csec home-panel">
-        <div className="csec-head"><h2 className="csec-name">Your studio bookings</h2><span className="spacer" /><Link href="/bookings" className="btn-like">View all</Link><Link href="/book" className="btn-like primary">Book a session</Link></div>
-        {next ? (
-          <div className="vrow" style={{ display: "block", maxWidth: 820 }}>
-            <div style={{ display: "flex", gap: 10, alignItems: "center", flexWrap: "wrap" }}>
-              <span className="badge">Next session</span>
-              <strong>{day(next.startAt)}, {clock(next.startAt)} to {clock(next.endAt)}</strong>
-              <span>{next.roomName}</span>
-              <span style={{ flex: 1 }} />
-              {next.calendarUrl && <a href={next.calendarUrl} className="btn-like">Add to calendar</a>}
-              {next.manageUrl && <a href={next.manageUrl} className="btn-like">Reschedule or cancel</a>}
-            </div>
-            {p.upcoming.length > 1 && <p className="badge" style={{ margin: "8px 0 0" }}>{p.upcoming.length - 1} more coming up</p>}
-          </div>
-        ) : <p className="badge" style={{ margin: 0 }}>{p.bookingCount > 0 ? "Nothing coming up. Past sessions are under View all." : "Nothing booked yet."}</p>}
-      </section>
+      {bookingsPanel}
 
       </div>
       <aside className="home-side" aria-label="Reports">

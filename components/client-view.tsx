@@ -3,6 +3,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import Avatar from "./avatar";
+import { featureOn } from "@/lib/features";
 import ClientDetailsForm from "./client-details-form";
 import { Icon } from "./icons";
 import type { BookingView } from "@/lib/studio/bookings";
@@ -80,7 +81,7 @@ export default function ClientView({ client, services, onboarding, members, proj
         </section>
       )}
 
-      {mode === "settings" && !client.internal && onboarding.total > 0 && (
+      {mode === "settings" && !client.internal && featureOn("onboarding") && onboarding.total > 0 && (
         <section id="onboarding" className="csec">
           <div className="csec-head"><h2 className="csec-name">Client profile</h2><span className="badge">{onboarding.done} of {onboarding.total} complete</span></div>
           <OnboardingView clientId={client.id} steps={onboarding.steps} admin />

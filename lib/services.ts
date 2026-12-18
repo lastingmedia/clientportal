@@ -1,5 +1,6 @@
 import { db } from "./db";
 import type { User } from "./auth";
+import { featureOn } from "./features";
 
 // The things Lasting Media can do for a client. A client sees only the modules switched on for it; the team sees
 // everything. `built` is false for modules that are planned but not in the app yet: they can't be switched on.
@@ -12,7 +13,9 @@ export const SERVICES = [
 
 export type ServiceKey = (typeof SERVICES)[number]["key"];
 export const SERVICE_KEYS: string[] = SERVICES.map((s) => s.key);
-export const BUILT_KEYS: string[] = SERVICES.filter((s) => s.built).map((s) => s.key);
+export const BUILT_KEYS: string[] = SERVICES.filter((s) => s.built && featureOn(s.key)).map((s) => s.key);
+// the modules shown in the app right now (lib/features.ts switches them on and off)
+export const VISIBLE_SERVICES = SERVICES.filter((s) => featureOn(s.key));
 
 export const clientServices = (clientId: string): ServiceKey[] =>
   (db.prepare("SELECT service FROM client_services WHERE client_id = ?").all(clientId) as { service: ServiceKey }[]).map((r) => r.service).filter((k) => SERVICE_KEYS.includes(k));
@@ -33,7 +36,7 @@ export function setClientServices(clientId: string, keys: unknown): ServiceKey[]
 
 // What a signed-in person has: the team has everything; a client's person has the union of their clients' modules.
 export function userServices(user: User): ServiceKey[] {
-  if (user.owner) return SERVICES.filter((s) => s.built).map((s) => s.key);
+  if (user.owner) return BUILT_KEYS as ServiceKey[];
   const rows = db.prepare(
     `SELECT DISTINCT s.service FROM client_services s JOIN client_members m ON m.client_id = s.client_id JOIN clients c ON c.id = s.client_id
      WHERE m.email = ? AND c.internal = 0 AND c.archived = 0`).all(user.email) as { service: ServiceKey }[];

@@ -1,3 +1,4 @@
+import { featureOn } from "@/lib/features";
 import { redirect } from "next/navigation";
 import { currentUser } from "@/lib/auth";
 import { FREQUENCIES, FREQUENCY_LABEL, getFrequency } from "@/lib/notify";
@@ -23,7 +24,7 @@ export default async function Settings() {
       {!user.owner && (() => {
         // a client's own company details: the same answers as their onboarding, editable at any time
         const lists = clientsOfPerson(user.email).map((c) => ({ ...c, ob: onboardingFor(c.id) })).filter((c) => c.ob.total > 0);
-        if (lists.length === 0) return null;
+        if (lists.length === 0 || !featureOn("onboarding")) return null;
         return (
           <>
             <h1 style={{ margin: "34px 0 8px" }}>Your company</h1>
