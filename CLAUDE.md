@@ -1,9 +1,16 @@
-# Review
+# Lasting Media Client Portal
 
-A small graphics-review tool. Owners upload images, PDFs and video, reviewers comment on a pin, rectangle,
-arrow, freehand drawing or whole page (video comments are timecoded), compare versions (side by side or overlay),
-and approve assets. Reviewers sign in with a one-time emailed link (optional password and two-factor). Used by
-Lasting Media at review.lastingmedia.com.
+The Lasting Media client portal brings creative review and approvals, project dashboards, studio booking,
+reporting, and client/team messaging into one app. Clients see the services enabled for their accounts.
+
+The review module supports images, PDFs and video, annotated comments, version comparisons and approvals.
+Sign-in supports emailed links, passwords and optional two-factor authentication.
+
+The interface uses a light theme: white surfaces, a soft grey canvas, charcoal controls and accessible status colors.
+
+Use **Lasting Media Client Portal** as the full product name and **Client Portal** in compact interface labels.
+The source folder/package name (`review-tool`), deployment paths, database filename and integration identifiers
+retain their existing names for compatibility. The review module is still called **Review**.
 
 **Stack:** Next.js 15 (app router, standalone output) · React 19 · TypeScript · SQLite (better-sqlite3, WAL) ·
 optional S3 for uploads · pdf.js in the browser · sharp for thumbnails · nodemailer for mail.

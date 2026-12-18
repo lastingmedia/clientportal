@@ -4,6 +4,8 @@ import DashboardView from "@/components/dashboard-view";
 import TopBar from "@/components/topbar";
 import { currentUser } from "@/lib/auth";
 import { dashboardFor } from "@/lib/dashboard";
+import { chatFor } from "@/lib/messages";
+import { officeHoursText } from "@/lib/office-hours";
 
 export const dynamic = "force-dynamic";
 
@@ -23,7 +25,8 @@ export default async function ProjectDashboardPage({ params }: { params: Promise
       <div className="content"><div className="page">
         <DashboardView
           project={{ id: d.id, name: d.name, client: d.client, stage: d.stage, startDate: d.startDate, dueDate: d.dueDate, total: d.total, approved: d.approved, reviewHref: d.reviewHref }}
-          deliverables={d.deliverables} updates={d.updates} admin={user.owner} />
+          deliverables={d.deliverables} updates={d.updates} admin={user.owner}
+          chat={d.clientId ? { clientId: d.clientId, ...chatFor(d.clientId, user.email), hours: officeHoursText() } : null} />
       </div></div>
     </>
   );

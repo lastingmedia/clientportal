@@ -1,4 +1,4 @@
-# Deploying Review
+# Deploying Lasting Media Client Portal
 
 This guide takes you from a fresh server to a running, backed-up, monitored installation. It also says plainly
 what has and hasn't been tested (section 14), so you know what to double-check.
@@ -6,7 +6,7 @@ what has and hasn't been tested (section 14), so you know what to double-check.
 ## 1. What you are deploying
 
 ```
- browser ──https──▶ reverse proxy (Caddy / nginx) ──▶ Review (Next.js, Node 24) ──▶ SQLite  (/data/review.db)
+ browser ──https──▶ reverse proxy (Caddy / nginx) ──▶ Client Portal (Next.js, Node 24) ──▶ SQLite  (/data/review.db)
                     TLS, 30 MB body cap                │  ├─ digest worker (leader-elected)
                                                        │  └─ file storage: local /data/uploads  or  S3
                                                        └──▶ SMTP provider (sign-in links, invites, digests)
@@ -44,7 +44,7 @@ point at which you move to Postgres.
 On any machine with the project checked out and `npm install` done:
 
 ```bash
-SMTP_URL='smtps://user:pass@smtp.example.com:465' MAIL_FROM='Review <no-reply@example.com>' \
+SMTP_URL='smtps://user:pass@smtp.example.com:465' MAIL_FROM='Lasting Media Client Portal <no-reply@example.com>' \
   npm run mail:test -- you@example.com
 ```
 

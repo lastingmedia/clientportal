@@ -137,3 +137,14 @@ export async function sendTest(kind: "slack" | "webhook"): Promise<Result> {
   remember(kind, r);
   return r;
 }
+
+// Route a client's portal chat to that client's dedicated Slack channel. This is intentionally
+// one-way: replies still happen in the portal until a Slack app/event endpoint is configured.
+export async function sendClientChat(clientId: string, clientName: string, actorName: string, body: string, webhook: string | null): Promise<Result | null> {
+  if (!webhook) return null;
+  const id = crypto.randomUUID();
+  const text = `*${slackEsc(clientName)}* — *${slackEsc(actorName)}* sent a portal message:\n> ${slackEsc(clip(body, 1200))}\n<${base()}/?client=${encodeURIComponent(clientId)}|Open the client portal>`;
+  const result = await post("slack", webhook, { text }, null, "client_message", id);
+  if (!result.ok) log.error("client Slack delivery failed", { clientId, message: result.message });
+  return result;
+}

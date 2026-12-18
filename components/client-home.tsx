@@ -1,11 +1,13 @@
 import Link from "next/link";
 import ProjectCards from "./project-cards";
+import ApproveButton from "./approve-button";
+import ChatLauncher from "./chat-launcher";
 import type { Card } from "@/lib/dashboard";
 
 export type NextSession = { startAt: string; endAt: string; roomName: string; manageUrl: string | null; calendarUrl: string | null };
 export type ReviewProject = { id: string; name: string; files: number; updated: string };
 export type Switch = { id: string; name: string; logoUrl: string | null };
-export type Need = { text: string; href: string };
+export type Need = { text: string; href: string; assetId?: string };
 export type ReportSection = { items: { label: string; now: number; before: number }[]; note: string | null; period?: string };
 export type HomeReports = { href: string; ga: ReportSection; yt: ReportSection; social: ReportSection };
 const pct = (now: number, before: number) => (before ? `${Math.round(((now - before) / before) * 100) > 0 ? "+" : ""}${Math.round(((now - before) / before) * 100)}%` : now ? "new" : "");
@@ -24,6 +26,7 @@ export type HomeProps = {
   progress: { done: number; total: number } | null;
   services: { client: string; items: string[] }[];
   team: { open: boolean; hours: string };
+  chat: { clientId: string; open: boolean; messages: import("./chat-thread").ThreadMessage[]; hours: string } | null;
   reports: HomeReports | null;
 };
 
@@ -61,7 +64,12 @@ export default function ClientHome(p: HomeProps) {
         <div className="csec-head"><h2 className="csec-name">Needs Your Attention</h2>{p.needs.length > 0 && <span className="badge">{p.needs.length}</span>}</div>
         {p.needs.length === 0 ? <p className="badge" style={{ margin: 0 }}>You&apos;re all caught up.</p> : (
           <div style={{ display: "grid", gap: 6, maxWidth: 820 }}>
-            {p.needs.map((n, i) => <Link key={i} href={n.href} className="vrow" style={rowStyle}>{n.text}</Link>)}
+            {p.needs.map((n, i) => n.assetId
+              ? <div key={i} className="vrow" style={{ display: "flex", alignItems: "center", gap: 10, padding: "10px 12px" }}>
+                  <Link href={n.href} style={{ flex: 1, color: "inherit", textDecoration: "none" }}>{n.text}</Link>
+                  <ApproveButton assetId={n.assetId} />
+                </div>
+              : <Link key={i} href={n.href} className="vrow" style={rowStyle}>{n.text}</Link>)}
           </div>
         )}
       </section>
@@ -152,6 +160,7 @@ export default function ClientHome(p: HomeProps) {
           <div className="csec-head"><h2 className="csec-name">Your team</h2></div>
           <p className="badge" style={{ margin: "0 0 8px" }}>Lasting Media · hello@lastingmedia.com</p>
           <p className="badge" style={{ margin: "0 0 10px" }}>{p.team.open ? <><span style={{ color: "var(--ok)" }}>●</span> We&apos;re online now.</> : `We're away right now. Office hours: ${p.team.hours}.`}</p>
+          <ChatLauncher chat={p.chat} />
         </section>
         {p.reports && <SideReports reports={p.reports} />}
       </aside>

@@ -36,6 +36,7 @@ export default function LoginForm({ next }: { next: string }) {
     <div className="authbox">
       {/* eslint-disable-next-line @next/next/no-img-element */}
       <img className="authlogo" src="/brand/lasting-media-sm.png" alt="Lasting Media" />
+      <p className="badge">Client Portal</p>
       <h1>{mode === "login" ? "Sign in" : mode === "mfa" ? "Two-factor sign-in" : "Reset your password"}</h1>
       {mode === "sent" ? (
         <>

@@ -18,7 +18,7 @@ const clean = (s: string) => s.replace(/[\r\n]+/g, " ").slice(0, 200);
 // The display name on outgoing mail follows the Site name set in Settings (if one is set); the address always
 // comes from MAIL_FROM.
 function fromHeader(nameOverride?: string): string {
-  const base = process.env.MAIL_FROM ?? "Review <no-reply@localhost>";
+  const base = process.env.MAIL_FROM ?? "Lasting Media Client Portal <no-reply@localhost>";
   const site = nameOverride || getSetting("workspace_name");
   if (!site) return base;
   const addr = /<([^>]+)>/.exec(base)?.[1] ?? base.trim();

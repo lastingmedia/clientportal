@@ -4,16 +4,18 @@ import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { DELIVERABLE_STATUSES, STAGES, fmtDate, isOverdue, statusOf } from "@/lib/dashboard-meta";
 import { Icon } from "./icons";
+import ChatLauncher from "./chat-launcher";
 
 export type DeliverableView = { id: string; title: string; dueDate: string | null; status: string };
 export type UpdateView = { id: string; body: string; by: string; createdAt: number };
 export type DashboardProject = { id: string; name: string; client: string | null; stage: string; startDate: string | null; dueDate: string | null; total: number; approved: number; reviewHref: string | null };
 
 // One project's dashboard. The team (admin) edits everything; a client's person reads it and approves what is ready.
-export default function DashboardView({ project, deliverables, updates, admin }: { project: DashboardProject; deliverables: DeliverableView[]; updates: UpdateView[]; admin: boolean }) {
+export default function DashboardView({ project, deliverables, updates, admin, chat }: { project: DashboardProject; deliverables: DeliverableView[]; updates: UpdateView[]; admin: boolean; chat: { clientId: string; open: boolean; messages: import("./chat-thread").ThreadMessage[]; hours: string } | null }) {
   const router = useRouter();
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState("");
+  const [notice, setNotice] = useState("");
   const [title, setTitle] = useState("");
   const [due, setDue] = useState("");
   const [note, setNote] = useState("");
@@ -23,7 +25,7 @@ export default function DashboardView({ project, deliverables, updates, admin }:
   const ready = deliverables.filter((d) => d.status === "ready");
 
   async function call(url: string, method: string, body?: object): Promise<boolean> {
-    setBusy(true); setErr("");
+    setBusy(true); setErr(""); setNotice("");
     const r = await fetch(url, { method, headers: { "Content-Type": "application/json" }, body: body ? JSON.stringify(body) : undefined });
     const d = await r.json().catch(() => ({}));
     setBusy(false);
@@ -47,6 +49,14 @@ export default function DashboardView({ project, deliverables, updates, admin }:
         <div className="banner" style={{ borderRadius: 9, border: "1px solid rgba(245, 165, 36, 0.35)", margin: "0 0 18px" }} role="status">
           {ready.length} {ready.length === 1 ? "deliverable is" : "deliverables are"} ready for your review: {ready.map((d) => d.title).join(", ")}.
         </div>
+      )}
+
+      {chat && (
+        <section className="csec" aria-label="Message your team">
+          <div className="csec-head"><h2 className="csec-name">Message your team</h2></div>
+          <p className="badge" style={{ margin: "0 0 10px" }}>Keep project questions and decisions in one place. Your Lasting Media team can see this conversation.</p>
+          <ChatLauncher chat={chat} />
+        </section>
       )}
 
       <section className="csec">
@@ -103,7 +113,7 @@ export default function DashboardView({ project, deliverables, updates, admin }:
                 ) : (
                   <>
                     <span className={`status-pill ${st.cls}`}>{st.label}</span>
-                    {d.status === "ready" && <button className="primary" disabled={busy} onClick={() => call(`${base}/deliverables/${d.id}`, "PATCH", { status: "approved" })}>Approve</button>}
+                    {d.status === "ready" && <button className="primary" disabled={busy} onClick={async () => { if (await call(`${base}/deliverables/${d.id}`, "PATCH", { status: "approved" })) setNotice(`Approved “${d.title}”.`); }}>Approve</button>}
                   </>
                 )}
               </div>
@@ -141,7 +151,8 @@ export default function DashboardView({ project, deliverables, updates, admin }:
           ))}
         </div>
       </section>
-      {err && <span className="err" role="alert" style={{ display: "block" }}>{err}</span>}
+      {notice && <span role="status" style={{ display: "block", color: "var(--ok)", marginTop: 12 }}>{notice}</span>}
+      {err && <span className="err" role="alert" style={{ display: "block", marginTop: 8 }}>{err}</span>}
     </>
   );
 }

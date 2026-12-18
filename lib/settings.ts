@@ -12,7 +12,7 @@ export function setSetting(key: string, value: string | null) {
   else db.prepare("INSERT INTO settings (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value").run(key, value);
 }
 
-export const workspaceName = () => getSetting("workspace_name") || process.env.WORKSPACE_NAME || "Workspace";
+export const workspaceName = () => getSetting("workspace_name") || process.env.WORKSPACE_NAME || "Lasting Media Client Portal";
 
 // Notification frequency for people who haven't chosen their own.
 export const defaultFrequency = (): (typeof FREQUENCY_VALUES)[number] => {

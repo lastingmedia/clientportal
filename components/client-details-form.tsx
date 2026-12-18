@@ -5,7 +5,7 @@ import { useState } from "react";
 const CLIENT_TYPES = ["Retainer", "Project", "Studio"];
 const SERVICE_LIST = ["Studio Production", "Media Post-Production", "Social Media Development", "YouTube Development", "Creator Representation"];
 
-export type ClientDetails = { id: string; name: string; notes: string | null; clientType?: string; logoUrl?: string | null; showcase?: string[] };
+export type ClientDetails = { id: string; name: string; notes: string | null; clientType?: string; logoUrl?: string | null; showcase?: string[]; slackWebhook?: string | null };
 
 // A client's details (logo, name, type and team notes), edited on the client's settings page.
 export default function ClientDetailsForm({ client }: { client: ClientDetails }) {
@@ -14,6 +14,7 @@ export default function ClientDetailsForm({ client }: { client: ClientDetails })
   const [notes, setNotes] = useState(client.notes ?? "");
   const [clientType, setClientType] = useState(client.clientType ?? "");
   const [showcase, setShowcase] = useState<string[]>(client.showcase ?? []);
+  const [slackWebhook, setSlackWebhook] = useState(client.slackWebhook ?? "");
   const [file, setFile] = useState<File | null>(null);
   const [removeLogo, setRemoveLogo] = useState(false);
   const [err, setErr] = useState("");
@@ -24,7 +25,7 @@ export default function ClientDetailsForm({ client }: { client: ClientDetails })
   async function save(e: React.FormEvent) {
     e.preventDefault();
     setBusy(true); setErr(""); setSaved(false);
-    const r = await fetch(`/api/clients/${client.id}`, { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ name, notes, clientType, showcase }) });
+    const r = await fetch(`/api/clients/${client.id}`, { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ name, notes, clientType, showcase, slackWebhook }) });
     const d = await r.json().catch(() => ({}));
     if (!r.ok) { setErr(d.error ?? "Couldn't save"); setBusy(false); return; }
     if (file) {
@@ -68,6 +69,11 @@ export default function ClientDetailsForm({ client }: { client: ClientDetails })
           ))}
         </fieldset>
         <label className="field"><span>Notes <span className="badge">(optional, only the team sees these)</span></span><textarea rows={3} value={notes} maxLength={2000} onChange={(e) => setNotes(e.target.value)} placeholder="Billing contact, preferences…" /></label>
+        <fieldset style={{ border: 0, padding: 0, margin: 0, display: "grid", gap: 8 }}>
+          <legend style={{ marginBottom: 2 }}>Slack routing</legend>
+          <span className="badge">Send this client&apos;s portal chat to a dedicated Slack channel. Leave blank to use the global Slack integration.</span>
+          <label className="field"><span>Slack channel webhook <span className="badge">(optional)</span></span><input type="url" value={slackWebhook} onChange={(e) => setSlackWebhook(e.target.value)} placeholder="https://hooks.slack.com/services/…" /></label>
+        </fieldset>
         {err && <span className="err" role="alert">{err}</span>}
         <div><button className="primary" disabled={!name.trim() || busy}>{busy ? "Saving…" : "Save details"}</button></div>
       </div>

@@ -8,11 +8,11 @@ import { getSetting } from "@/lib/settings";
 
 // A single mid-grey tab icon: it reads on both light and dark browser tabs.
 export const generateMetadata = () => ({
-  title: getSetting("workspace_name") || "Review",
-  appleWebApp: { capable: true, title: "Lasting Media", statusBarStyle: "black" as const },
+  title: getSetting("workspace_name") || "Lasting Media Client Portal",
+  appleWebApp: { capable: true, title: "Client Portal", statusBarStyle: "default" as const },
   icons: { icon: [{ url: "/icons/favicon-grey-v3.png", type: "image/png" }] },
 });
-export const viewport = { themeColor: "#000000" };
+export const viewport = { themeColor: "#f6f7f9" };
 
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {

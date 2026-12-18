@@ -174,7 +174,7 @@ function versionDetail(i: Row): VersionDetail | null {
 // ---- onboarding and project-dashboard alerts (recorded in lib/alerts.ts) ----------------------------------------
 const clientName = (id: string | null) => (id ? (db.prepare("SELECT name FROM clients WHERE id = ?").get(id) as { name: string } | undefined)?.name : undefined) ?? "a client";
 
-function describeAlert(i: Row): string {
+export function describeAlert(i: Row): string {
   if (i.type === "onboarding_step") return `${i.actor} (${clientName(i.client_id)}) completed the onboarding step "${i.snippet}"`;
   if (i.type === "onboarding_complete") return `${i.actor} finished the last onboarding step for ${clientName(i.client_id)}. Everything they needed to fill in is done`;
   if (i.type === "onboarding_stalled") {
@@ -324,10 +324,20 @@ export type InboxItem = { id: number; text: string; detail: string | null; asset
 
 export function inbox(user: User, limit = 30): { unread: number; items: InboxItem[] } {
   const since = Date.now() - 60 * 24 * 3600_000;
-  const rows = db.prepare("SELECT * FROM notifications WHERE recipient = ? AND created_at > ? AND asset_id IS NOT NULL ORDER BY created_at DESC, id DESC LIMIT 200").all(user.email, since) as (Row & { read_at: number | null })[];
+  const rows = db.prepare("SELECT * FROM notifications WHERE recipient = ? AND created_at > ? AND (asset_id IS NOT NULL OR type IN ('onboarding_step','onboarding_complete','onboarding_stalled','deliverable_ready','deliverable_approved')) ORDER BY created_at DESC, id DESC LIMIT 200").all(user.email, since) as (Row & { read_at: number | null })[];
   const items: InboxItem[] = [];
   let unread = 0;
   for (const r of rows) {
+    if (!r.asset_id) { // onboarding and project alerts: no file behind them
+      if (!r.read_at) unread++;
+      if (items.length >= limit) continue;
+      const where = r.client_id ? clientName(r.client_id) : "";
+      const href = r.client_id ? `/client/${r.client_id}/settings#onboarding` : r.project_id ? `/projects/${r.project_id}` : "/";
+      const u = db.prepare("SELECT name, id, avatar FROM users WHERE email = ?").get(r.actor) as { name: string | null; id: string; avatar: string | null } | undefined;
+      const actorName = u?.name?.trim() || personName(r.actor);
+      items.push({ id: r.id, assetName: where, actorName, actorAvatar: u ? avatarUrl(u.id, u.avatar) : null, text: describeAlert(r), detail: null, href, at: r.created_at, read: !!r.read_at });
+      continue;
+    }
     if (!canAccessAsset(user, r.asset_id!)) continue; // access may have changed since
     if (!r.read_at) unread++;
     if (items.length >= limit) continue;

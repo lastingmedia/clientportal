@@ -58,7 +58,7 @@ export function DayCalendar({ month, onMonth, open, selected, onPick, today, las
           const can = !!open?.has(d), on = d === selected;
           return (
             <button key={d} type="button" role="gridcell" disabled={!can} aria-pressed={on} aria-label={`${longDate(d)}${can ? "" : ", no times available"}`} onClick={() => onPick(d)}
-              style={{ height: 40, padding: 0, opacity: can ? 1 : 0.3, fontWeight: can ? 600 : 400, outline: d === today && !on ? "1px solid var(--line-2)" : undefined, ...(on ? { background: "#111", color: "#fff", border: "2px solid #fff" } : can ? { background: "#fff", color: "#111", borderColor: "#fff" } : {}) }}>
+              style={{ height: 40, padding: 0, opacity: can ? 1 : 0.3, fontWeight: can ? 600 : 400, outline: d === today && !on ? "1px solid var(--line-2)" : undefined, ...(on ? { background: "var(--accent)", color: "var(--on-accent)", border: "2px solid var(--accent)" } : can ? { background: "var(--panel)", color: "var(--text)", borderColor: "var(--line-2)" } : {}) }}>
               {Number(d.slice(8, 10))}
             </button>
           );
@@ -213,7 +213,7 @@ export default function BookingFlow() {
               <span className="badge" style={{ display: "block", margin: "0 0 10px" }}>Which setup would you like for your session?</span>
               <div role="radiogroup" aria-label="Studio look" style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(140px, 1fr))", gap: 12 }}>
                 {cfg.looks.map((l) => (
-                  <button key={l.slot} type="button" role="radio" aria-checked={look === l.label} onClick={() => setLook(l.label)} style={{ padding: 0, overflow: "hidden", textAlign: "left", outline: look === l.label ? "3px solid #fff" : undefined, outlineOffset: 2 }}>
+                  <button key={l.slot} type="button" role="radio" aria-checked={look === l.label} onClick={() => setLook(l.label)} style={{ padding: 0, overflow: "hidden", textAlign: "left", outline: look === l.label ? "3px solid var(--accent)" : undefined, outlineOffset: 2 }}>
                     {/* eslint-disable-next-line @next/next/no-img-element */}
                     <img src={l.imageUrl} alt="" style={{ display: "block", width: "100%", aspectRatio: "4 / 3", objectFit: "cover" }} />
                     <span style={{ display: "block", padding: "8px 10px", fontWeight: look === l.label ? 700 : 500 }}>{look === l.label ? "✓ " : ""}{l.label}</span>

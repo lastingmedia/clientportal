@@ -9,7 +9,7 @@ import { Icon } from "./icons";
 type Item = { id: number; text: string; assetName: string; actorName: string; actorAvatar: string | null; href: string; at: number; read: boolean };
 
 // The notification bell in the rail: a red dot while anything is unread, and a panel with the latest items.
-export default function Bell() {
+export default function Bell({ expanded = false }: { expanded?: boolean }) {
   const router = useRouter();
   const btn = useRef<HTMLButtonElement>(null);
   const panel = useRef<HTMLDivElement>(null);
@@ -67,7 +67,7 @@ export default function Bell() {
   return (
     <>
       <button ref={btn} className={`rail-btn bell ${open ? "on" : ""}`} aria-label={unread ? `Notifications, ${unread} unread` : "Notifications"} title="Notifications" aria-expanded={open} aria-haspopup="dialog" onClick={toggle}>
-        <Icon name="bell" size={22} />
+        <Icon name="bell" size={22} /><span className="rail-label">Notifications</span>
         {unread > 0 && <span className="bell-dot" aria-hidden>{unread > 9 ? "9+" : unread}</span>}
       </button>
       {open && (

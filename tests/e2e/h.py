@@ -1,5 +1,9 @@
 import json, subprocess, sys, os, re, time, tempfile
-S = os.environ["S"]; B = os.environ.get("BASE", "http://localhost:3457"); D = "/Users/johnpfaender/Documents/review-tool"
+S = os.environ["S"]; B = os.environ.get("BASE", "http://localhost:3457")
+# Keep database and file assertions pointed at the same disposable instance as the HTTP server.
+# DATA_DIR is preferred; S/data matches the scratch layout used by the suite README.
+D = os.environ.get("DATA_DIR") or os.path.join(S, "data")
+PROJECT = os.environ.get("APP_DIR") or os.getcwd()
 passed = failed = 0
 def chk(label, got, want, detail=""):
     global passed, failed
@@ -38,10 +42,10 @@ def sign_in(email, jar):
     subprocess.run(["curl", "-s", "-o", "/dev/null", "-c", jarp, "-X", "POST", B + "/api/auth/verify", "-H", f"Origin: {B}", "-H", "Content-Type: application/json", "--data-binary", json.dumps({"token": tok, "password": PW})])
 def db(sql, *params):
     js = "const D=require('better-sqlite3');const d=new D((process.env.DATA_DIR||'data')+'/review.db');d.pragma('foreign_keys=ON');const s=d.prepare(process.argv[1]);const p=JSON.parse(process.argv[2]);console.log(JSON.stringify(/^\\s*select/i.test(process.argv[1])?s.all(...p):s.run(...p)))"
-    return json.loads(subprocess.run(["node", "-e", js, sql, json.dumps(list(params))], cwd=D, capture_output=True, text=True).stdout)
+    return json.loads(subprocess.run(["node", "-e", js, sql, json.dumps(list(params))], cwd=PROJECT, capture_output=True, text=True).stdout)
 def meta(path):
     js = "require('sharp')(process.argv[1]).metadata().then(m=>console.log(JSON.stringify({w:m.width,h:m.height,f:m.format,a:m.hasAlpha}))).catch(e=>console.log('null'))"
-    return json.loads(subprocess.run(["node", "-e", js, path], cwd=D, capture_output=True, text=True).stdout or "null")
+    return json.loads(subprocess.run(["node", "-e", js, path], cwd=PROJECT, capture_output=True, text=True).stdout or "null")
 def upload(jar, path, name, asset=None, typ=None):
     return curl(jar, "POST", "/api/assets", files={"file": (path, name, typ)}, form={"assetId": asset} if asset else None)
 def listing(jar, **qs):

@@ -73,6 +73,13 @@ function SearchBox() {
   );
 }
 
+const SOCIAL_LINKS = [
+  { name: "Instagram", href: "https://instagram.com/lastingmediagroup", asset: "/brand/instagram.png" },
+  { name: "TikTok", href: "https://www.tiktok.com/@lastingmediagroup", asset: "/brand/tiktok.png" },
+  { name: "YouTube", href: "https://www.youtube.com/@lastingmedia", asset: "/brand/youtube.png" },
+  { name: "LinkedIn", href: "https://www.linkedin.com/company/lasting-media-group", text: "in" },
+] as const;
+
 // The strip across the top of every page: breadcrumb/title on the left, search, then page actions.
 export default function TopBar({ children, right, centerSearch = false, brand, noSearch = false }: { children?: React.ReactNode; right?: React.ReactNode; centerSearch?: boolean; brand?: string; noSearch?: boolean }) {
   return (
@@ -87,6 +94,15 @@ export default function TopBar({ children, right, centerSearch = false, brand, n
       )}
       {!centerSearch && <div className="crumbs">{children}</div>}
       {!noSearch && <div className="topbar-search"><SearchBox /></div>}
+      <nav className="topbar-social" aria-label="Lasting Media social links">
+        {SOCIAL_LINKS.map((s) => (
+          <a key={s.name} href={s.href} target="_blank" rel="noreferrer" aria-label={s.name} title={s.name}>
+            {"asset" in s
+              ? /* eslint-disable-next-line @next/next/no-img-element */ <img src={s.asset} alt="" />
+              : <span aria-hidden>{s.text}</span>}
+          </a>
+        ))}
+      </nav>
       {!centerSearch && right && <div className="topbar-right">{right}</div>}
     </header>
   );

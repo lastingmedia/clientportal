@@ -5,6 +5,8 @@ import { clientsOfPerson } from "./clients";
 import { log } from "./log";
 import { personName } from "./format";
 import { officeOpen } from "./office-hours";
+import { sendClientChat } from "./integrations";
+import { getSetting } from "./settings";
 
 export type ChatMessage = { id: string; fromTeam: boolean; body: string; at: number; author: string };
 
@@ -19,6 +21,8 @@ export async function sendToTeam(user: User, clientId: string, body: string): Pr
   const id = randomUUID(), now = Date.now();
   db.prepare("INSERT INTO client_messages (id, client_id, author_email, body, created_at, from_team, seen_by_client) VALUES (?, ?, ?, ?, ?, 0, 1)").run(id, clientId, user.email, text, now);
   const who = personName(user.email);
+  const c = db.prepare("SELECT name, slack_webhook FROM clients WHERE id = ?").get(clientId) as { name: string; slack_webhook: string | null } | undefined;
+  if (c) void sendClientChat(clientId, c.name, who, text, c.slack_webhook ?? getSetting("slack_webhook")).catch((e) => log.error("client Slack delivery failed", e));
   return { ok: true, message: { id, fromTeam: false, body: text, at: now, author: who } };
 }
 
@@ -61,4 +65,19 @@ export function teamInbox(): { clientId: string; clientName: string; last: strin
 // How many client messages the team hasn't looked at yet (shown on the Messages item in the left menu).
 export function unseenChats(): number {
   return (db.prepare("SELECT COUNT(*) AS n FROM client_messages WHERE from_team = 0 AND seen_by_team = 0").get() as { n: number }).n;
+}
+
+// A read-only activity slice for the shared portal feed. Unlike conversation(), this does not
+// mark messages as seen; opening the chat is what acknowledges them.
+export function recentMessages(user: User, limit = 30): { id: string; clientId: string; clientName: string; body: string; at: number; fromTeam: boolean }[] {
+  const rows = (user.owner
+    ? db.prepare(`SELECT m.id, m.client_id AS clientId, c.name AS clientName, m.body, m.created_at AS at, m.from_team AS fromTeam
+                  FROM client_messages m JOIN clients c ON c.id = m.client_id WHERE c.internal = 0 ORDER BY m.created_at DESC LIMIT ?`).all(limit)
+    : db.prepare(`SELECT m.id, m.client_id AS clientId, c.name AS clientName, m.body, m.created_at AS at, m.from_team AS fromTeam
+                  FROM client_messages m JOIN clients c ON c.id = m.client_id
+                  JOIN client_members cm ON cm.client_id = c.id
+                  JOIN client_services cs ON cs.client_id = c.id AND cs.service = 'projects'
+                  WHERE cm.email = ? AND c.internal = 0 AND c.archived = 0 ORDER BY m.created_at DESC LIMIT ?`).all(user.email, limit)) as
+    { id: string; clientId: string; clientName: string; body: string; at: number; fromTeam: number }[];
+  return rows.map((r) => ({ ...r, fromTeam: r.fromTeam === 1 }));
 }

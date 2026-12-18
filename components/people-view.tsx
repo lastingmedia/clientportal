@@ -22,6 +22,7 @@ export default function PeopleView({ people, me, admin, clients: clientList }: {
   const [dialog, setDialog] = useState<Dialog | null>(null);
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
+  const [editRole, setEditRole] = useState<"admin" | "team" | "client">("team");
   const [err, setErr] = useState("");
   const [busy, setBusy] = useState(false);
   const [copied, setCopied] = useState(false);
@@ -38,7 +39,7 @@ export default function PeopleView({ people, me, admin, clients: clientList }: {
     const canManage = p.role === "client" || admin;
     if (!canManage) return [{ label: "Only an admin can change this person", onSelect: () => {}, disabled: true }];
     return [
-      { label: "Edit name", icon: "edit" as const, onSelect: () => { setName(p.name ?? ""); setErr(""); setDialog({ kind: "edit", p }); } },
+      { label: "Edit details", icon: "edit" as const, onSelect: () => { setName(p.name ?? ""); setEmail(p.email); setEditRole(p.role); setErr(""); setDialog({ kind: "edit", p }); } },
       ...(p.twoFactor ? [{ label: "Reset two-factor sign-in", icon: "restore" as const, onSelect: () => act(async () => { await call(`/api/people/${p.id}/2fa`, "DELETE"); router.refresh(); }) }] : []),
       ...(p.status !== "disabled" ? [{ label: p.status === "invited" ? "Send invitation again" : "Send password reset", icon: "send" as const, onSelect: () => act(async () => { const d = await call(`/api/people/${p.id}/link`, "POST", {}); setDialog({ kind: "link", person: p.email, link: d.link }); }) }] : []),
       ...(!p.env && p.email !== me ? [
@@ -130,9 +131,15 @@ export default function PeopleView({ people, me, admin, clients: clientList }: {
         </Modal>
       )}
       {dialog?.kind === "edit" && (
-        <Modal title="Edit name" onClose={close}>
-          <form onSubmit={(e) => { e.preventDefault(); act(async () => { await call(`/api/people/${dialog.p.id}`, "PATCH", { name }); close(); router.refresh(); }); }}>
-            <div className="modal-body"><label className="field"><span>Name</span><input autoFocus value={name} maxLength={120} onChange={(e) => setName(e.target.value)} /></label>{err && <span className="err" role="alert">{err}</span>}</div>
+        <Modal title="Edit person details" onClose={close}>
+          <form onSubmit={(e) => { e.preventDefault(); act(async () => { await call(`/api/people/${dialog.p.id}`, "PATCH", { name, email, role: editRole }); close(); router.refresh(); }); }}>
+            <div className="modal-body">
+              <label className="field"><span>Name</span><input autoFocus value={name} maxLength={120} onChange={(e) => setName(e.target.value)} /></label>
+              <label className="field"><span>Email</span><input type="email" required value={email} onChange={(e) => setEmail(e.target.value)} /></label>
+              {admin && !dialog.p.env && <label className="field"><span>Role</span><select value={editRole} onChange={(e) => setEditRole(e.target.value as "admin" | "team" | "client")}><option value="client">Client</option><option value="team">Team member</option><option value="admin">Admin</option></select></label>}
+              <span className="badge">Changing an email updates their project access and signs their account in under the new address.</span>
+              {err && <span className="err" role="alert">{err}</span>}
+            </div>
             <div className="modal-foot"><button type="button" onClick={close}>Cancel</button><button className="primary" disabled={busy}>Save</button></div>
           </form>
         </Modal>

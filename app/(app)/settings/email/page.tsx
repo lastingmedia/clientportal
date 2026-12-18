@@ -22,7 +22,7 @@ export default async function Email() {
       <p className="badge" style={{ marginBottom: 18 }}>Invitations, password resets and notification digests are sent from here. These are set on the server (<code>SMTP_URL</code>, <code>MAIL_FROM</code>, <code>APP_URL</code>), not in this page.</p>
       <dl className="kv">
         <dt>Mail server</dt><dd>{smtpHost() ?? <span className="err">Not configured. Emails are only printed to the server console.</span>}</dd>
-        <dt>Sent from</dt><dd>{(() => { const b = process.env.MAIL_FROM ?? "Review <no-reply@localhost>"; const site = getSetting("workspace_name"); return site ? `${site} <${/<([^>]+)>/.exec(b)?.[1] ?? b}> (name from the Site setting)` : b; })()}</dd>
+        <dt>Sent from</dt><dd>{(() => { const b = process.env.MAIL_FROM ?? "Lasting Media Client Portal <no-reply@localhost>"; const site = getSetting("workspace_name"); return site ? `${site} <${/<([^>]+)>/.exec(b)?.[1] ?? b}> (name from the Site setting)` : b; })()}</dd>
         <dt>Links in emails point to</dt><dd>{process.env.APP_URL ?? <span className="err">APP_URL is not set</span>}</dd>
       </dl>
       <EmailPanel to={user.email} />

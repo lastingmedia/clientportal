@@ -10,7 +10,7 @@ export default function ProjectCards({ cards, owner }: { cards: Card[]; owner: b
         const st = stageOf(c.stage), pct = c.total ? Math.round((c.approved / c.total) * 100) : 0;
         const late = isOverdue(c.dueDate, c.stage === "delivered" ? "approved" : c.stage);
         return (
-          <Link key={c.id} href={`/projects/${c.id}`} className="vrow" style={{ display: "block", padding: "14px 16px", textDecoration: "none", color: "inherit" }}>
+          <Link key={c.id} href={`/projects/${c.id}`} className="vrow" aria-label={`${c.name}, ${st.label}${c.total ? `, ${c.approved} of ${c.total} deliverables approved` : ", no deliverables yet"}`} style={{ display: "block", padding: "14px 16px", textDecoration: "none", color: "inherit" }}>
             <div style={{ display: "flex", alignItems: "center", gap: 10, flexWrap: "wrap" }}>
               <strong style={{ fontSize: 14 }}>{c.name}</strong>
               {owner && c.client && <span className="badge">{c.client}</span>}
@@ -21,7 +21,7 @@ export default function ProjectCards({ cards, owner }: { cards: Card[]; owner: b
               {c.dueDate && <span className="badge" style={late ? { color: "var(--warn)" } : undefined}>{late ? "Overdue, was due " : "Due "}{fmtDate(c.dueDate)}</span>}
             </div>
             <div style={{ display: "flex", alignItems: "center", gap: 10, marginTop: 10 }}>
-              <div className="bar" style={{ flex: 1, maxWidth: 260 }} aria-hidden><i style={{ width: `${pct}%` }} /></div>
+              <div className="bar" role="progressbar" aria-label={`${c.name} deliverables approved`} aria-valuemin={0} aria-valuemax={100} aria-valuenow={pct} style={{ flex: 1, maxWidth: 260 }}><i aria-hidden style={{ width: `${pct}%` }} /></div>
               <span className="badge">{c.total ? `${c.approved} of ${c.total} approved` : "No deliverables yet"}</span>
               {c.next && <span className="badge">Next: {c.next.title}, {fmtDate(c.next.due)}</span>}
             </div>

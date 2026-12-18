@@ -21,6 +21,7 @@ import { officeHoursText, officeOpen } from "@/lib/office-hours";
 import { onboardingFor } from "@/lib/onboarding";
 import { showcaseOf } from "@/lib/clients";
 import { figures, isConnected, targetsFor } from "@/lib/reports/google";
+import { chatFor } from "@/lib/messages";
 
 export const dynamic = "force-dynamic";
 
@@ -61,7 +62,7 @@ async function clientHome(user: User, clientParam: string | undefined) {
   });
 
   const needs: Need[] = [
-    ...awaitingMyApproval(user, clientId).map((a) => ({ text: `Review and approve ${a.name} (${a.project})`, href: `/asset/${a.id}` })),
+    ...awaitingMyApproval(user, clientId).map((a) => ({ text: `Review and approve ${a.name} (${a.project})`, href: `/asset/${a.id}`, assetId: a.id })),
     ...dashboards.filter((c) => c.ready > 0).map((c) => ({ text: `${c.ready} ${c.ready === 1 ? "file is" : "files are"} ready for your review in ${c.name}`, href: `/projects/${c.id}` })),
     ...mine.filter((b) => b.status === "confirmed" && b.paymentFlag).map((b) => {
       const token = tokens.get(b.id);
@@ -118,6 +119,8 @@ async function clientHome(user: User, clientParam: string | undefined) {
   const progress = forms.length ? { done: forms.filter((st) => st.status === "done").length, total: forms.length } : null;
   // what we're doing for each client, from the services checked on their details
   const services = clients.map((c) => ({ client: c.name, items: showcaseOf((db.prepare("SELECT showcase FROM clients WHERE id = ?").get(c.id) as { showcase: string | null } | undefined)?.showcase) })).filter((x) => x.items.length > 0);
+  const chatClientId = clientId ?? clients[0]?.id ?? null;
+  const chat = chatClientId ? { clientId: chatClientId, ...chatFor(chatClientId, user.email), hours: officeHoursText() } : null;
   return (
     <>
       <TopBar centerSearch brand="Lasting Media" />
@@ -126,7 +129,7 @@ async function clientHome(user: User, clientParam: string | undefined) {
         changes={changes && { total: changes.total, items: changes.items }} lastOpened={lastOpened(user)}
         projectsOn={hasService(user, "projects") || reviewOn} reviewOn={reviewOn} dashboards={dashboards} reviewProjects={reviewProjects}
         upcoming={upcoming} bookingCount={mine.length} reports={reports}
-        progress={progress} services={services} team={{ open: officeOpen(), hours: officeHoursText() }} />
+        progress={progress} services={services} team={{ open: officeOpen(), hours: officeHoursText() }} chat={chat} />
     </>
   );
 }

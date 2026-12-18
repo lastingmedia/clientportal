@@ -12,7 +12,7 @@ import OnboardingView, { type StepView } from "./onboarding-view";
 import ProjectCard, { type P } from "./project-card";
 import ProjectDetailsDialog, { type ClientOption } from "./project-details-dialog";
 
-type Client = { id: string; name: string; internal: boolean; archived: boolean; notes: string | null; clientType?: string; projects: number; people: number; logoUrl: string | null };
+type Client = { id: string; name: string; internal: boolean; archived: boolean; notes: string | null; clientType?: string; projects: number; people: number; logoUrl: string | null; slackWebhook?: string | null };
 type Person = { email: string; name: string | null; status: string; avatarUrl: string | null };
 const parse = (s: string) => s.split(/[\s,;]+/).filter(Boolean);
 

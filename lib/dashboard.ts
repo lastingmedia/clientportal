@@ -61,7 +61,7 @@ export function dashboardFor(user: User, id: string): Detail | null {
   // a link into the files only if the person can open them (the team always can; a client needs Review and something shared)
   const reviewHref = user.owner || (hasService(user, "review") && getProject(user, id)) ? `/project/${id}` : null;
   return {
-    id: p.id, name: p.name, client: p.client, clientId: user.owner ? p.client_id : null, stage: p.stage, startDate: p.start_date, dueDate: p.due_date,
+    id: p.id, name: p.name, client: p.client, clientId: p.client_id, stage: p.stage, startDate: p.start_date, dueDate: p.due_date,
     total: deliverables.length, approved: deliverables.filter((d) => d.status === "approved").length, deliverables, updates, reviewHref,
   };
 }

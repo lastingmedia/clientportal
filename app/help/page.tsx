@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { currentUser } from "@/lib/auth";
 
-export const metadata = { title: "How reviewing works" };
+export const metadata = { title: "Help" };
 export const dynamic = "force-dynamic";
 
 // The address people can write to: the sender address of the outgoing mail.
@@ -21,8 +21,10 @@ export default async function Help() {
         <img src="/brand/lasting-media-sm.png" alt="Lasting Media" className="help-logo" />
         <Link href={user ? "/" : "/login"} className="linkbtn">{user ? "← Back to your projects" : "← Sign in"}</Link>
       </header>
-      <h1>How reviewing works</h1>
-      <p className="lead">A quick guide for leaving feedback on your files. It takes about two minutes to read, and you can come back to it any time.</p>
+      <h1>Help</h1>
+      <p className="lead">A quick guide to the Lasting Media Client Portal: reviewing files, bookings, reports and settings. It takes a few minutes to read, and you can come back to it any time.</p>
+
+      <h2 className="help-part">Reviewing files</h2>
 
       <Step n={1} title="Signing in">
         <p>You&apos;ll get an email invitation. Click the link in it and choose a password, which also signs you in. After that, sign in with your email address and that password.</p>
@@ -58,6 +60,24 @@ export default async function Help() {
 
       <Step n={7} title="Downloading">
         <p>If downloads are allowed for a file, you&apos;ll see a <b>Download</b> button when it&apos;s open, and on the project page for a whole folder. You can also export all the comments as a spreadsheet or an annotated PDF.</p>
+      </Step>
+
+      <h2 className="help-part">Around the portal</h2>
+
+      <Step n={8} title="Your home page">
+        <p>The home page shows what needs you first under <b>Needs your attention</b>: files waiting for your approval (you can approve one straight from there with the <b>Approve</b> button), and any setup steps still open. Below that you&apos;ll see what changed since your last visit, your team, and your reports at a glance.</p>
+      </Step>
+
+      <Step n={9} title="Studio bookings">
+        <p>Your confirmed sessions are listed under <b>Studio bookings</b>, with a calendar at the top to see the month at a glance. Tap a session for its details, or choose <b>Add to calendar</b> to save it to your calendar app. <b>Manage</b> lets you reschedule or cancel a booking.</p>
+      </Step>
+
+      <Step n={10} title="Reports">
+        <p>If your plan includes reports, <b>Reports</b> shows results from your connected Google Analytics, YouTube and social accounts. Numbers refresh about every six hours. If something is missing, ask your Lasting Media contact to check the connection.</p>
+      </Step>
+
+      <Step n={11} title="Getting started and your company">
+        <p>If there are onboarding steps left, they appear under <b>Getting started</b> in your account menu. Once they&apos;re done, you can still edit your answers any time in <b>Settings</b>, under <b>Your company</b>.</p>
       </Step>
 
       <p className="help-foot">Stuck, or something not working?{mail ? <> Email us at <a href={`mailto:${mail}`}>{mail}</a>.</> : " Get in touch with us."}</p>

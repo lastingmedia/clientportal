@@ -26,7 +26,7 @@ synchronously from **22 files / 86 query sites / 110 `.get/.all/.run` calls**.
 | Recovery point | backup interval; seconds with Litestream | vendor | seconds–minutes (PITR on managed) |
 | Cost to adopt now | 0 | a data-layer rewrite | a data-layer rewrite + a migration |
 
-**Decision: A now.** The app is a review tool for a team: tens of users, thousands of assets, writes measured in
+**Decision: A now.** The original storage decision was based on the review module for a team: tens of users, thousands of assets, writes measured in
 a handful per second at the very most. SQLite in WAL mode handled ~900 API writes during online backups with a
 9 ms worst case. The expensive move (B or C) buys *multi-host scaling*, which nothing here needs yet, and costs a
 rewrite that can't be verified without the target database.

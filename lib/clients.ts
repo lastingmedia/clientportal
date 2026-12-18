@@ -22,7 +22,7 @@ export const showcaseOf = (raw: string | null | undefined): string[] => {
   try { const v = JSON.parse(raw ?? "[]"); return Array.isArray(v) ? v.filter((x): x is string => (SHOWCASE as readonly string[]).includes(x)) : []; } catch { return []; }
 };
 
-export type ClientRow = { id: string; name: string; internal: boolean; archived: boolean; notes: string | null; clientType: string; showcase: string[]; projects: number; people: number; updatedAt: number; logoUrl: string | null };
+export type ClientRow = { id: string; name: string; internal: boolean; archived: boolean; notes: string | null; clientType: string; showcase: string[]; slackWebhook: string | null; projects: number; people: number; updatedAt: number; logoUrl: string | null };
 
 export function internalClientId(): string {
   const r = db.prepare("SELECT id FROM clients WHERE internal = 1 ORDER BY created_at LIMIT 1").get() as { id: string } | undefined;
@@ -33,7 +33,7 @@ export function internalClientId(): string {
 }
 
 const rowOf = (r: { id: string; name: string; internal: number; archived: number; notes: string | null; client_type?: string | null; updated_at: number; logo: string | null }): ClientRow => ({
-  id: r.id, name: r.name, internal: !!r.internal, archived: !!r.archived, notes: r.notes, clientType: r.client_type ?? "", showcase: showcaseOf((r as { showcase?: string | null }).showcase), logoUrl: r.logo ? `/api/clients/${r.id}/logo?v=${r.logo.slice(0, 8)}` : null,
+  id: r.id, name: r.name, internal: !!r.internal, archived: !!r.archived, notes: r.notes, clientType: r.client_type ?? "", showcase: showcaseOf((r as { showcase?: string | null }).showcase), slackWebhook: (r as { slack_webhook?: string | null }).slack_webhook ?? null, logoUrl: r.logo ? `/api/clients/${r.id}/logo?v=${r.logo.slice(0, 8)}` : null,
   updatedAt: Math.max(r.updated_at, (db.prepare("SELECT MAX(updated_at) AS u FROM projects WHERE client_id = ?").get(r.id) as { u: number | null }).u ?? 0),
   projects: (db.prepare("SELECT COUNT(*) AS n FROM projects WHERE client_id = ?").get(r.id) as { n: number }).n,
   people: (db.prepare("SELECT COUNT(*) AS n FROM client_members WHERE client_id = ?").get(r.id) as { n: number }).n,
@@ -44,13 +44,14 @@ export function listClients(user: User): ClientRow[] {
   const rows = (user.owner
     ? db.prepare("SELECT * FROM clients ORDER BY internal DESC, lower(name)").all()
     : db.prepare("SELECT c.* FROM clients c JOIN client_members m ON m.client_id = c.id WHERE m.email = ? AND c.internal = 0 ORDER BY lower(c.name)").all(user.email)) as Parameters<typeof rowOf>[0][];
-  return rows.map(rowOf);
+  return rows.map((r) => { const out = rowOf(r); return user.owner ? out : { ...out, slackWebhook: null }; });
 }
 export function getClient(user: User, id: string): ClientRow | null {
   const r = db.prepare("SELECT * FROM clients WHERE id = ?").get(id) as Parameters<typeof rowOf>[0] | undefined;
   if (!r) return null;
   if (!user.owner && !db.prepare("SELECT 1 FROM client_members WHERE client_id = ? AND email = ?").get(id, user.email)) return null;
-  return rowOf(r);
+  const out = rowOf(r);
+  return user.owner ? out : { ...out, slackWebhook: null };
 }
 
 export function findOrCreateClient(name: string, by: string): string {
@@ -70,7 +71,7 @@ export function createClient(name: unknown, by: string, notes?: unknown, clientT
   return id;
 }
 
-export function updateClient(id: string, patch: { name?: unknown; notes?: unknown; clientType?: unknown; archived?: unknown; services?: unknown; showcase?: unknown }): { ok: true } | { error: string; status: number } {
+export function updateClient(id: string, patch: { name?: unknown; notes?: unknown; clientType?: unknown; archived?: unknown; services?: unknown; showcase?: unknown; slackWebhook?: unknown }): { ok: true } | { error: string; status: number } {
   const c = db.prepare("SELECT internal FROM clients WHERE id = ?").get(id) as { internal: number } | undefined;
   if (!c) return { error: "not found", status: 404 };
   if (patch.services !== undefined) {
@@ -92,6 +93,7 @@ export function updateClient(id: string, patch: { name?: unknown; notes?: unknow
     db.prepare("UPDATE projects SET client = ? WHERE client_id = ?").run(n, id);
   }
   if (patch.notes !== undefined) db.prepare("UPDATE clients SET notes = ? WHERE id = ?").run(clean(patch.notes, 2000) || null, id);
+  if (patch.slackWebhook !== undefined) db.prepare("UPDATE clients SET slack_webhook = ? WHERE id = ?").run(clean(patch.slackWebhook, 500) || null, id);
   if (typeof patch.archived === "boolean") {
     if (c.internal && patch.archived) return { error: "The internal client can't be archived", status: 400 };
     db.prepare("UPDATE clients SET archived = ? WHERE id = ?").run(patch.archived ? 1 : 0, id);

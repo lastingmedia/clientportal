@@ -445,6 +445,7 @@ function open() {
   )`);
   if (!has("clients", "logo")) db.exec("ALTER TABLE clients ADD COLUMN logo TEXT");
   if (!has("clients", "client_type")) db.exec("ALTER TABLE clients ADD COLUMN client_type TEXT NOT NULL DEFAULT ''");
+  if (!has("clients", "slack_webhook")) db.exec("ALTER TABLE clients ADD COLUMN slack_webhook TEXT");
   if (!has("projects", "client")) db.exec("ALTER TABLE projects ADD COLUMN client TEXT");
   if (!has("projects", "description")) db.exec("ALTER TABLE projects ADD COLUMN description TEXT");
   db.exec(`CREATE TABLE IF NOT EXISTS comment_files (
