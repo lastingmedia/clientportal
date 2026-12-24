@@ -382,6 +382,7 @@ function open() {
     ["balance_due_at", "TEXT"],                                   // studio wall-clock time the remaining balance is charged
     ["payment_flag", "TEXT NOT NULL DEFAULT ''"],                 // balance_unpaid | charge_unpaid
     ["consent_at", "INTEGER"], ["consent_ip", "TEXT NOT NULL DEFAULT ''"], ["consent_version", "TEXT NOT NULL DEFAULT ''"],
+    ["stripe_livemode", "INTEGER"],                                // 1 live, 0 test, null until first Stripe call (see stripe.pinnedMode)
   ] as const) if (!has("studio_bookings", col)) db.exec(`ALTER TABLE studio_bookings ADD COLUMN ${col} ${ddl}`);
   db.exec("CREATE INDEX IF NOT EXISTS studio_bookings_balance ON studio_bookings(balance_charge_status, balance_due_at)");
   // google calendar (phase 3): where a booking's event lives, whether it still needs syncing, and the engineer-calendar conflict flag

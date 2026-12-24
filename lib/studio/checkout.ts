@@ -83,10 +83,11 @@ export async function createPublicCheckout(b: CheckoutInput, ip: string): Promis
   if ("error" in held) return held;
 
   const undo = () => { db.prepare("DELETE FROM studio_charges WHERE booking_id = ?").run(held.bookingId); db.prepare("DELETE FROM studio_bookings WHERE id = ?").run(held.bookingId); };
-  const cust = await stripe.findOrCreateCustomer(email, name);
+  const mode = stripe.pinnedMode(held.bookingId);
+  const cust = await stripe.findOrCreateCustomer(email, name, mode);
   const customerId = cust.ok ? String(cust.data.id ?? "") : "";
   const label = `${room.name}, ${split.type === "full" ? "paid in full" : "deposit"}, ${start.slice(0, 16)}`;
-  const pi = customerId ? await stripe.createCheckoutPaymentIntent({ amountCents: split.depositCents, customerId, description: label, chargeId: held.chargeId, meta: stripe.metadata({ bookingId: held.bookingId, chargeId: held.chargeId, chargeType: split.type, bookingType: "public", startAt: start, clientName: name, description: label }) }) : cust;
+  const pi = customerId ? await stripe.createCheckoutPaymentIntent({ amountCents: split.depositCents, customerId, description: label, chargeId: held.chargeId, mode, meta: stripe.metadata({ bookingId: held.bookingId, chargeId: held.chargeId, chargeType: split.type, bookingType: "public", startAt: start, clientName: name, description: label }) }) : cust;
   const secret = pi.ok ? String(pi.data.client_secret ?? "") : "";
   if (!pi.ok || !secret) {
     undo();
@@ -107,7 +108,7 @@ async function closeOutCheckouts(ids: number[]) {
   for (const id of ids) {
     for (const c of chargesFor(id)) if (c.status === "pending") await voidCharge(c.id, "checkout ended");
     const pi = (db.prepare("SELECT stripe_payment_intent_id AS pi FROM studio_bookings WHERE id = ?").get(id) as { pi: string | null } | undefined)?.pi;
-    if (pi) await stripe.request("POST", `/payment_intents/${encodeURIComponent(pi)}/cancel`); // fails harmlessly if the payment already went through
+    if (pi) await stripe.request("POST", `/payment_intents/${encodeURIComponent(pi)}/cancel`, {}, "", stripe.pinnedMode(id)); // fails harmlessly if the payment already went through
   }
 }
 

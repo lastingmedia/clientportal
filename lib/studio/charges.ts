@@ -75,7 +75,7 @@ export async function runOffSession(chargeId: number): Promise<string> {
   const attempts = c.attempts + 1;
   update(c.id, { attempts });
   const room = getRoom(b.room_id);
-  const r = await stripe.chargeOffSession({ customerId: b.stripe_customer_id, paymentMethodId: b.stripe_payment_method_id, amountCents: c.amount_cents, meta: meta(b, c), description: `${room?.name ?? "Studio"}, ${TYPE_LABEL[c.charge_type] ?? c.charge_type}, ${b.start_at.slice(0, 10)}`, idempotencyKey: `studio-charge-${c.id}` });
+  const r = await stripe.chargeOffSession({ mode: stripe.pinnedMode(b.id), customerId: b.stripe_customer_id, paymentMethodId: b.stripe_payment_method_id, amountCents: c.amount_cents, meta: meta(b, c), description: `${room?.name ?? "Studio"}, ${TYPE_LABEL[c.charge_type] ?? c.charge_type}, ${b.start_at.slice(0, 10)}`, idempotencyKey: `studio-charge-${c.id}` });
 
   if (r.ok && r.data.id) {
     if (r.data.status === "requires_action" || r.data.status === "requires_payment_method") {
@@ -111,7 +111,7 @@ export async function handleFailure(chargeId: number, code: string, message: str
   // claim the failure before the slow part so a concurrent webhook can't send a second link
   update(c.id, { status: "failed", failed_at: Date.now(), failure_code: code.slice(0, 64), failure_message: message.slice(0, 255) });
   const room = getRoom(b.room_id);
-  const link = await stripe.createPaymentLink({ chargeId: c.id, amountCents: c.amount_cents, productName: `Lasting Media Studio, ${TYPE_LABEL[c.charge_type] ?? c.charge_type} (${b.start_at.slice(5, 10)})`, meta: meta(b, c), description: describe(c) });
+  const link = await stripe.createPaymentLink({ mode: stripe.pinnedMode(b.id), chargeId: c.id, amountCents: c.amount_cents, productName: `Lasting Media Studio, ${TYPE_LABEL[c.charge_type] ?? c.charge_type} (${b.start_at.slice(5, 10)})`, meta: meta(b, c), description: describe(c) });
   const url = link.ok ? String(link.data.url ?? "") : "";
   if (!url) mail.alert(`payment_link_${c.id}`, `Could not create a payment link for charge #${c.id}`, `Booking #${b.id} (${b.client_name}). The customer has NOT been sent a way to pay ${dollars(c.amount_cents)}. Error: ${link.ok ? "no url" : link.error.message}`);
   const interval = Math.max(1, getStudioSettings().reminderIntervalHours);
@@ -141,7 +141,7 @@ async function markSucceeded(c: Charge, pi: PI): Promise<boolean> {
   if (c.status === "succeeded") return false;
   const via = pi.metadata?.studio_source === "payment_link" ? "payment_link" : c.charge_type === "deposit" || c.charge_type === "full" ? "checkout" : "card_on_file";
   update(c.id, { status: "succeeded", paid_at: Date.now(), paid_via: via, stripe_payment_intent_id: String(pi.id), next_reminder_at: null });
-  if (c.payment_link_id) { const off = await stripe.deactivatePaymentLink(c.payment_link_id); if (!off.ok) writeEvent("payment_link_deactivate_failed", c.booking_id, { chargeId: c.id, message: off.error.message }, null); }
+  if (c.payment_link_id) { const off = await stripe.deactivatePaymentLink(c.payment_link_id, stripe.pinnedMode(c.booking_id)); if (!off.ok) writeEvent("payment_link_deactivate_failed", c.booking_id, { chargeId: c.id, message: off.error.message }, null); }
   writeEvent("charge_succeeded", c.booking_id, { chargeId: c.id, paymentIntent: pi.id, via }, null);
   const b = loadBooking(c.booking_id);
   if (!b) return true;
@@ -211,7 +211,7 @@ export async function refund(chargeId: number, amountCents = 0, by: string | nul
   if (amountCents > remaining && remaining > 0) return { ok: false, error: `Only ${dollars(remaining)} is left to refund on this charge.` };
   const amount = amountCents > 0 ? amountCents : remaining;
   if (amount <= 0) return { ok: false, error: "This charge has already been fully refunded." };
-  const r = await stripe.refundPayment(c.stripe_payment_intent_id, amount, `studio-refund-${c.id}-${c.refunded_cents}-${amount}`);
+  const r = await stripe.refundPayment(c.stripe_payment_intent_id, amount, `studio-refund-${c.id}-${c.refunded_cents}-${amount}`, stripe.pinnedMode(c.booking_id));
   if (!r.ok) return { ok: false, error: r.error.message };
   update(c.id, { refunded_cents: c.refunded_cents + amount });
   writeEvent("charge_refunded", c.booking_id, { chargeId: c.id, amountCents: amount, refundId: r.data.id }, by);
@@ -222,7 +222,7 @@ export async function refund(chargeId: number, amountCents = 0, by: string | nul
 export async function voidCharge(chargeId: number, reason = ""): Promise<boolean> {
   const c = getCharge(chargeId);
   if (!c || !["pending", "failed"].includes(c.status)) return false;
-  if (c.payment_link_id) await stripe.deactivatePaymentLink(c.payment_link_id);
+  if (c.payment_link_id) await stripe.deactivatePaymentLink(c.payment_link_id, stripe.pinnedMode(c.booking_id));
   update(c.id, { status: "cancelled", next_reminder_at: null });
   if (c.charge_type === "balance") db.prepare("UPDATE studio_bookings SET balance_charge_status = 'cancelled', updated_at = ? WHERE id = ?").run(Date.now(), c.booking_id);
   refreshPaymentFlag(c.booking_id);
@@ -309,7 +309,7 @@ export async function resendPaymentLink(chargeId: number, by: string): Promise<{
   if (!b || b.status === "cancelled" || b.status === "abandoned") return { ok: false, error: "This booking is closed, so there is nothing to collect." };
   let url = c.payment_link_url ?? "";
   if (!url) {
-    const link = await stripe.createPaymentLink({ chargeId: c.id, amountCents: c.amount_cents, productName: `Lasting Media Studio, ${TYPE_LABEL[c.charge_type] ?? c.charge_type} (${b.start_at.slice(5, 10)})`, meta: meta(b, c), description: describe(c) });
+    const link = await stripe.createPaymentLink({ mode: stripe.pinnedMode(b.id), chargeId: c.id, amountCents: c.amount_cents, productName: `Lasting Media Studio, ${TYPE_LABEL[c.charge_type] ?? c.charge_type} (${b.start_at.slice(5, 10)})`, meta: meta(b, c), description: describe(c) });
     if (!link.ok) return { ok: false, error: `Stripe could not make a payment link: ${link.error.message}` };
     url = String(link.data.url ?? "");
     if (!url) return { ok: false, error: "Stripe did not return a payment link." };
@@ -327,7 +327,7 @@ export async function verifyBookingPayment(bookingId: number, by: string): Promi
   let changed = false;
   const notes: string[] = [];
   for (const c of todo) {
-    const r = await stripe.retrievePaymentIntent(c.stripe_payment_intent_id!);
+    const r = await stripe.retrievePaymentIntent(c.stripe_payment_intent_id!, stripe.pinnedMode(c.booking_id));
     if (!r.ok) return { ok: false, error: `Stripe could not be reached: ${r.error.message}` };
     const pi = r.data as PI;
     if (pi.status === "succeeded") { changed = (await handlePaymentIntentSucceeded({ ...pi, metadata: { ...(pi.metadata ?? {}), charge_id: String(c.id) } })) || changed; notes.push(`${describe(c)}: paid in Stripe, now confirmed.`); }

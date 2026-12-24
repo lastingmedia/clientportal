@@ -6,7 +6,7 @@ import { currentUser } from "@/lib/auth";
 import { listAddons } from "@/lib/studio/closeout";
 import { getStudioDetails, getStudioSettings, listBlackouts, listRooms } from "@/lib/studio/setup";
 import { studioTz } from "@/lib/studio/time";
-import * as stripe from "@/lib/studio/stripe";
+import { paymentStatus } from "@/lib/studio/stripe";
 import { baseUrl } from "@/lib/notify";
 import { readLooks, imageUrl } from "@/lib/studio/looks";
 import { readiness } from "@/lib/studio/readiness";
@@ -25,7 +25,7 @@ export default async function StudioSetupPage({ searchParams }: { searchParams: 
         {!process.env.SMTP_URL && process.env.NODE_ENV !== "production" && <p className="badge" style={{ margin: "0 0 10px" }}>Email is off in this copy. <Link href="/dev/mail">Read the emails it would have sent</Link>.</p>}
         <p className="badge" style={{ margin: "0 0 10px" }}>Moving from the old WordPress plugin? <Link href="/studio/import">Import its data</Link>.</p>
         <StudioSetupView rooms={listRooms()} blackouts={listBlackouts()} settings={{ ...getStudioSettings(), ...getStudioDetails() }} addons={listAddons(false)} googleNotice={typeof g === "string" ? g : ""} timezone={studioTz()} readiness={readiness()} looks={readLooks().map((l, slot) => ({ slot, label: l.label, imageUrl: l.image ? imageUrl(slot, l.image) : null }))}
-          stripe={{ configured: stripe.isConfigured(), publishable: stripe.isPublishableConfigured(), testMode: stripe.isTestMode(), webhookSecret: stripe.hasWebhookSecret(), webhookUrl: `${baseUrl() ?? "https://your-site"}/api/stripe/webhook` }} />
+          stripe={{ ...paymentStatus(), webhookUrl: `${baseUrl() ?? "https://your-site"}/api/stripe/webhook` }} />
       </div></div>
     </>
   );

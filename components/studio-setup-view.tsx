@@ -11,7 +11,9 @@ const DAYS = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", 
 const money = (c: number) => (c / 100).toFixed(2);
 const cents = (s: string) => Math.round(Number(s.replace(/[$,\s]/g, "")) * 100);
 type Settings = { bufferMinutes: number; holdMinutes: number; cancellationCutoffHours: number; reminderCount: number; reminderIntervalHours: number; overtimeRateCents: number; overtimeThresholdMinutes: number; closeoutSanityCents: number; dailySummaryHour: number; studioAddress: string; reminder5Day: number; reminderDayBefore: number; reminderMorning: number; reminderMorningHour: number };
-export type StripeStatus = { configured: boolean; publishable: boolean; testMode: boolean; webhookSecret: boolean; webhookUrl: string };
+type Mode = "test" | "live";
+type StripeKeys = { secretSet: boolean; secretHint: string; publishableSet: boolean; publishableHint: string; webhookSet: boolean; webhookHint: string };
+export type StripeStatus = { mode: Mode; test: StripeKeys; live: StripeKeys; webhookUrl: string };
 
 async function api(url: string, method: string, body?: object): Promise<{ ok: boolean; data: Record<string, unknown> }> {
   const r = await fetch(url, { method, headers: { "Content-Type": "application/json" }, body: body ? JSON.stringify(body) : undefined });
@@ -235,18 +237,50 @@ function Blackouts({ blackouts, rooms }: { blackouts: Blackout[]; rooms: Room[] 
 }
 
 function PaymentsCard({ s }: { s: StripeStatus }) {
-  const row = (ok: boolean, label: string, help: string) => <li style={{ display: "flex", gap: 8, alignItems: "baseline", fontSize: 13 }}><span className={`status-pill ${ok ? "s-approved" : "s-in_review"}`}>{ok ? "Set" : "Missing"}</span><span><strong>{label}</strong> <span className="badge">{help}</span></span></li>;
+  const [view, setView] = useState<Mode>(s.mode);            // which mode's keys are shown and edited
+  const [f, setF] = useState({ secret: "", publishable: "", webhook: "" });
+  const { busy, err, note, run } = useSave();
+  const k = s[view];
+  const activeLabel = s.mode === "live" ? "Live" : "Test";
+  const save = async () => {
+    const ok = await run(() => api("/api/studio/payments", "PUT", { keys: { [view]: f } }), `${view === "live" ? "Live" : "Test"} keys saved`);
+    if (ok) setF({ secret: "", publishable: "", webhook: "" });
+  };
+  const switchTo = async (mode: Mode) => {
+    if (mode === s.mode) return;
+    if (mode === "live" && !window.confirm("Switch to LIVE? Customers will be charged real money, and new bookings will use the live keys. Bookings already paid in test keep their test mode.")) return;
+    await run(() => api("/api/studio/payments", "PUT", { mode }), `Now using ${mode === "live" ? "live" : "test"} keys`);
+  };
+  const row = (ok: boolean, label: string, hint: string, help: string) => <li style={{ display: "flex", gap: 8, alignItems: "baseline", fontSize: 13 }}><span className={`status-pill ${ok ? "s-approved" : "s-in_review"}`}>{ok ? "Set" : "Missing"}</span><span><strong>{label}</strong>{ok && hint ? <span className="badge"> ending {hint}</span> : null}<br /><span className="badge">{help}</span></span></li>;
+  const seg = (m: Mode, text: string) => <button type="button" onClick={() => setView(m)} aria-pressed={view === m} style={{ fontWeight: view === m ? 700 : 400, background: view === m ? "#e5e7eb" : undefined }}>{text}</button>;
   return (
     <section className="csec">
-      <div className="csec-head"><h2 className="csec-name">Payments (Stripe)</h2>{s.configured && <span className={`status-pill ${s.testMode ? "s-in_review" : "s-approved"}`}>{s.testMode ? "Test mode: no real money moves" : "Live"}</span>}</div>
+      <div className="csec-head"><h2 className="csec-name">Payments (Stripe)</h2><span className={`status-pill ${s.mode === "live" ? "s-approved" : "s-in_review"}`}>{activeLabel} mode{s.mode === "test" ? ": no real money moves" : ""}</span></div>
       <div className="vrow" style={{ display: "block", padding: 16, maxWidth: 860 }}>
-        <ul style={{ listStyle: "none", padding: 0, margin: 0, display: "grid", gap: 8 }}>
-          {row(s.configured, "STRIPE_SECRET_KEY", "Server setting. Never shown here.")}
-          {row(s.publishable, "STRIPE_PUBLISHABLE_KEY", "Needed for the card form on the booking page.")}
-          {row(s.webhookSecret, "STRIPE_WEBHOOK_SECRET", "The signing secret for the endpoint below. Without it payments can't confirm.")}
+        <p className="badge" style={{ margin: "0 0 10px" }}>New bookings use <strong>{activeLabel.toLowerCase()}</strong> keys. Each booking stays in the mode it was paid in, so switching never breaks a refund or payment link already out.</p>
+        <div style={{ display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap", margin: "0 0 12px" }}>
+          <span className="badge">Active:</span>
+          <button type="button" disabled={busy || s.mode === "test"} onClick={() => switchTo("test")}>Use test</button>
+          <button type="button" disabled={busy || s.mode === "live" || !s.live.secretSet} onClick={() => switchTo("live")}>Use live</button>
+          {!s.live.secretSet && <span className="badge">Save live keys first to switch to live.</span>}
+        </div>
+        <div style={{ display: "flex", gap: 6, margin: "0 0 12px" }}>{seg("test", "Test keys")}{seg("live", "Live keys")}</div>
+        <ul style={{ listStyle: "none", padding: 0, margin: "0 0 12px", display: "grid", gap: 8 }}>
+          {row(k.secretSet, "Secret key", k.secretHint, "Server side. Never shown again after saving.")}
+          {row(k.publishableSet, "Publishable key", k.publishableHint, "Used by the card form on the booking page.")}
+          {row(k.webhookSet, "Webhook signing secret", k.webhookHint, "From the webhook endpoint in this same Stripe mode. Without it payments can't confirm.")}
         </ul>
-        <p className="badge" style={{ margin: "12px 0 0" }}>In the Stripe dashboard, add a webhook endpoint at <strong>{s.webhookUrl}</strong> for the events <em>payment_intent.succeeded</em>, <em>payment_intent.payment_failed</em> and <em>charge.refunded</em>. These are set in the server&apos;s environment, not here.</p>
-        {s.publishable && s.webhookSecret ? <p className="badge" style={{ margin: "8px 0 0" }}>Customers can book at <a href="/book" style={{ textDecoration: "underline" }}>/book</a>, once a studio is marked &quot;Open to customers&quot;.</p> : <p className="badge" style={{ margin: "8px 0 0" }}>Online booking stays switched off until all three are set.</p>}
+        <form onSubmit={(e) => { e.preventDefault(); save(); }} style={{ display: "grid", gap: 10, maxWidth: 560 }}>
+          <label className="field"><span>Secret key <span className="badge">{k.secretSet ? "(leave blank to keep)" : ""}</span></span><input type="password" autoComplete="off" placeholder={view === "live" ? "sk_live_…" : "sk_test_…"} value={f.secret} onChange={(e) => setF({ ...f, secret: e.target.value })} /></label>
+          <label className="field"><span>Publishable key</span><input autoComplete="off" placeholder={view === "live" ? "pk_live_…" : "pk_test_…"} value={f.publishable} onChange={(e) => setF({ ...f, publishable: e.target.value })} /></label>
+          <label className="field"><span>Webhook signing secret</span><input type="password" autoComplete="off" placeholder="whsec_…" value={f.webhook} onChange={(e) => setF({ ...f, webhook: e.target.value })} /></label>
+          <div style={{ display: "flex", gap: 10, alignItems: "center" }}>
+            <button className="primary" disabled={busy || !(f.secret || f.publishable || f.webhook)}>Save {view} keys</button>
+            <Msg err={err} note={note} />
+          </div>
+        </form>
+        <p className="badge" style={{ margin: "14px 0 0" }}>In Stripe, switch the dashboard to {view === "live" ? "live" : "test"} mode, then add a webhook endpoint at <strong>{s.webhookUrl}</strong> for <em>payment_intent.succeeded</em>, <em>payment_intent.payment_failed</em> and <em>charge.refunded</em>. Copy its signing secret into the {view} field above. Test and live each have their own endpoint and secret.</p>
+        {s.mode === "live" && <p className="err" style={{ margin: "10px 0 0" }}>Live mode is on. Real cards are charged.</p>}
       </div>
     </section>
   );

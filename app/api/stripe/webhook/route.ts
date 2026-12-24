@@ -11,12 +11,12 @@ export const dynamic = "force-dynamic";
 export async function POST(req: Request) {
   const payload = await req.text();
   if (!stripe.hasWebhookSecret()) {
-    mail.alert("webhook_no_secret", "Stripe webhook secret is not set", "A Stripe webhook arrived but STRIPE_WEBHOOK_SECRET is empty, so it was rejected. Payments will not confirm until it is set.");
+    mail.alert("webhook_no_secret", "Stripe webhook secret is not set", "A Stripe webhook arrived but no webhook signing secret is saved in Studio > Setup > Payments, so it was rejected. Payments will not confirm until it is.");
     return json({ error: "Webhook secret not configured." }, 400);
   }
   const v = stripe.verifyWebhook(payload, req.headers.get("stripe-signature") ?? "");
   if (!v.ok) {
-    mail.alert("webhook_signature", "Stripe webhook signature check failed", `${v.reason}\nIf this repeats, STRIPE_WEBHOOK_SECRET probably doesn't match the endpoint in Stripe.`);
+    mail.alert("webhook_signature", "Stripe webhook signature check failed", `${v.reason}\nIf this repeats, the signing secret saved in Studio > Setup > Payments probably doesn't match the endpoint in Stripe.`);
     return json({ error: v.reason }, 400);
   }
   let event: { id?: string; type?: string; data?: { object?: Record<string, unknown> } };
