@@ -1,5 +1,10 @@
 "use client";
 import { useState } from "react";
+import LoginArt from "@/components/login-art";
+
+const Icon = ({ d }: { d: React.ReactNode }) => (
+  <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden>{d}</svg>
+);
 
 export default function LoginForm({ next }: { next: string }) {
   const [mode, setMode] = useState<"login" | "forgot" | "sent" | "mfa">("login");
@@ -32,43 +37,61 @@ export default function LoginForm({ next }: { next: string }) {
     if (await post("/api/auth/request", { email })) setMode("sent");
   }
 
+  const heading = mode === "login" ? "Welcome back" : mode === "mfa" ? "Two-factor sign-in" : mode === "sent" ? "Check your email" : "Reset your password";
+  const sub = mode === "login" ? "Sign in with your email address and password to continue." : mode === "mfa" ? "Enter the code from your authenticator app." : mode === "sent" ? "" : "Enter your email and we'll send you a link to choose a password.";
+
   return (
-    <div className="authbox">
-      {/* eslint-disable-next-line @next/next/no-img-element */}
-      <img className="authlogo" src="/brand/lasting-media-sm.png" alt="Lasting Media" />
-      <p className="badge">Client Portal</p>
-      <h1>{mode === "login" ? "Sign in" : mode === "mfa" ? "Two-factor sign-in" : "Reset your password"}</h1>
-      {mode === "sent" ? (
-        <>
-          <p>If <strong>{email}</strong> has an account, an email with a link to set your password is on its way. The link works once.</p>
-          <button onClick={() => setMode("login")}>Back to sign in</button>
-        </>
-      ) : mode === "mfa" ? (
-        <form onSubmit={mfa} className="authform">
-          <p className="badge" style={{ fontSize: 13 }}>Enter the 6-digit code from your authenticator app. Lost your phone? Use one of your backup codes.</p>
-          <label className="field"><span>Code</span><input autoFocus required inputMode="text" autoComplete="one-time-code" value={code} onChange={(e) => setCode(e.target.value)} /></label>
-          {err && <span className="err" role="alert">{err}</span>}
-          <button className="primary" disabled={busy}>{busy ? "Checking…" : "Sign in"}</button>
-          <button type="button" className="linkbtn" onClick={() => { setErr(""); setMode("login"); setPassword(""); }}>Back</button>
-        </form>
-      ) : mode === "login" ? (
-        <form onSubmit={login} className="authform">
-          <label className="field"><span>Email</span><input type="email" required autoFocus autoComplete="username" value={email} onChange={(e) => setEmail(e.target.value)} /></label>
-          <label className="field"><span>Password</span><input type="password" required autoComplete="current-password" value={password} onChange={(e) => setPassword(e.target.value)} /></label>
-          {err && <span className="err" role="alert">{err}</span>}
-          <button className="primary" disabled={busy}>{busy ? "Signing in…" : "Sign in"}</button>
-          <button type="button" className="linkbtn" onClick={() => { setErr(""); setMode("forgot"); }}>Forgot password, or first time here?</button>
-        </form>
-      ) : (
-        <form onSubmit={forgot} className="authform">
-          <p className="badge">Enter your email and we'll send you a link to choose a password.</p>
-          <label className="field"><span>Email</span><input type="email" required autoFocus value={email} onChange={(e) => setEmail(e.target.value)} /></label>
-          {err && <span className="err" role="alert">{err}</span>}
-          <button className="primary" disabled={busy}>{busy ? "Sending…" : "Email me a link"}</button>
-          <button type="button" className="linkbtn" onClick={() => { setErr(""); setMode("login"); }}>Back to sign in</button>
-        </form>
-      )}
-      <a href="/help" className="linkbtn" style={{ textAlign: "center" }}>New here? Read the help guide</a>
+    <div className="login-shell">
+      <LoginArt />
+      <main className="login-main">
+        <div className="authbox">
+          <div>
+            <h1>{heading}</h1>
+            {sub && <p className="lsub">{sub}</p>}
+          </div>
+          {mode === "sent" ? (
+            <>
+              <p className="lsub">If <strong>{email}</strong> has an account, an email with a link to set your password is on its way. The link works once.</p>
+              <button className="primary" style={{ width: "100%" }} onClick={() => setMode("login")}>Back to sign in</button>
+            </>
+          ) : mode === "mfa" ? (
+            <form onSubmit={mfa} className="authform">
+              <label className="field"><span>Code</span><input autoFocus required inputMode="text" autoComplete="one-time-code" value={code} onChange={(e) => setCode(e.target.value)} /></label>
+              <p className="lsub" style={{ fontSize: 13 }}>Lost your phone? Use one of your backup codes.</p>
+              {err && <span className="err" role="alert">{err}</span>}
+              <button className="primary" style={{ width: "100%" }} disabled={busy}>{busy ? "Checking…" : "Sign in"}</button>
+              <button type="button" className="linkbtn" onClick={() => { setErr(""); setMode("login"); setPassword(""); }}>Back</button>
+            </form>
+          ) : mode === "login" ? (
+            <form onSubmit={login} className="authform">
+              <label className="field"><span>Email address</span>
+                <span className="lin"><Icon d={<><rect x="3" y="5" width="18" height="14" rx="2" /><path d="M3 7l9 6 9-6" /></>} />
+                  <input type="email" required autoFocus autoComplete="username" value={email} onChange={(e) => setEmail(e.target.value)} /></span>
+              </label>
+              <label className="field"><span>Password</span>
+                <span className="lin"><Icon d={<><rect x="4" y="11" width="16" height="10" rx="2" /><path d="M8 11V7a4 4 0 0 1 8 0v4" /></>} />
+                  <input type="password" required autoComplete="current-password" value={password} onChange={(e) => setPassword(e.target.value)} /></span>
+              </label>
+              {err && <span className="err" role="alert">{err}</span>}
+              <button className="primary" style={{ width: "100%" }} disabled={busy}>{busy ? "Signing in…" : "Sign in"}</button>
+              <div className="lrow">
+                <button type="button" className="linkbtn" onClick={() => { setErr(""); setMode("forgot"); }}>Forgot password?</button>
+                <a href="/help" className="linkbtn">New here? Read the help guide</a>
+              </div>
+            </form>
+          ) : (
+            <form onSubmit={forgot} className="authform">
+              <label className="field"><span>Email address</span>
+                <span className="lin"><Icon d={<><rect x="3" y="5" width="18" height="14" rx="2" /><path d="M3 7l9 6 9-6" /></>} />
+                  <input type="email" required autoFocus value={email} onChange={(e) => setEmail(e.target.value)} /></span>
+              </label>
+              {err && <span className="err" role="alert">{err}</span>}
+              <button className="primary" style={{ width: "100%" }} disabled={busy}>{busy ? "Sending…" : "Email me a link"}</button>
+              <button type="button" className="linkbtn" onClick={() => { setErr(""); setMode("login"); }}>Back to sign in</button>
+            </form>
+          )}
+        </div>
+      </main>
     </div>
   );
 }

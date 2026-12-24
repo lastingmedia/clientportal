@@ -351,7 +351,13 @@ html[data-rail="expanded"] .rail .menu-pop { left: 196px; }
 .achip .an { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 150px; }
 
 /* ---- sign-in / people ---- */
-.authbox { width: min(380px, calc(100vw - 32px)); margin: 0; padding: 28px; background: var(--panel); border: 1px solid var(--line); border-radius: 16px; display: grid; gap: 14px; }
+.authbox { width: min(400px, 100%); margin: 0; display: grid; gap: 22px; }
+.authbox h1 { margin: 0; font-size: 36px; letter-spacing: 0; }
+.lsub { margin: 6px 0 0; color: var(--dim); font-size: 15px; }
+.lin { display: block; position: relative; }
+.lin svg { position: absolute; left: 14px; top: 50%; transform: translateY(-50%); color: #8d8d96; pointer-events: none; }
+.lin input { width: 100%; padding-left: 42px; }
+.lrow { display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; }
 .authform { display: grid; gap: 12px; }
 .linkbtn { background: none; border: 0; color: var(--dim); padding: 4px; text-decoration: underline; font-size: 13px; }
 .linkbtn:hover { color: var(--text); background: none; }
@@ -361,7 +367,54 @@ html[data-rail="expanded"] .rail .menu-pop { left: 196px; }
 .status-pill.active { color: var(--ok); border-color: rgba(61, 214, 140, 0.45); }
 .status-pill.invited { color: var(--warn); border-color: rgba(245, 165, 36, 0.45); }
 .linkbox { display: flex; gap: 6px; } .linkbox input { flex: 1; min-width: 0; font-size: 12px; }
-body:has(.authbox) { display: flex; min-height: 100vh; align-items: center; justify-content: center; }
+/* sign-in: the animated panel on the left (black, like the top bar), the form on the right */
+.login-shell { min-height: 100vh; display: grid; grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr); background: #f4f4f6; }
+.login-main { display: flex; align-items: center; justify-content: center; padding: 56px 40px; }
+.lx { background: #0b0b0c; color: #f2f2f4; min-height: 100vh; display: flex; flex-direction: column; justify-content: space-between; padding: 40px 48px; box-sizing: border-box; }
+.lx-logo { filter: brightness(0) invert(1); height: 26px; width: auto; align-self: flex-start; display: block; }
+.lx-scene { width: 100%; max-width: 520px; height: auto; margin: auto; display: block; }
+.login-root { font-family: var(--f-lato), sans-serif; font-weight: 400; }
+.login-root button, .login-root input, .login-root .linkbtn, .login-root a, .login-root .lsub, .login-root label { font-family: var(--f-lato), sans-serif; font-weight: 400; }
+.login-root .authbox h1 { font-family: var(--f-josefin), sans-serif; font-weight: 600; }
+.lx text { font-family: var(--f-lato), sans-serif; font-weight: 400 !important; }
+.lx .lx-s { animation: 12s linear infinite; }
+.lx .lx-s1 { animation-name: lx-s1; }
+.lx .lx-s2 { animation-name: lx-s2; }
+.lx .lx-s3 { animation-name: lx-s3; }
+@keyframes lx-s1 { 0%, 30% { opacity: 1; } 34%, 100% { opacity: 0; } }
+@keyframes lx-s2 { 0%, 32% { opacity: 0; } 36%, 64% { opacity: 1; } 68%, 100% { opacity: 0; } }
+@keyframes lx-s3 { 0%, 66% { opacity: 0; } 70%, 94% { opacity: 1; } 99%, 100% { opacity: 0; } }
+.lx .lx-play { transform-box: fill-box; animation: 12s linear infinite lx-play; }
+@keyframes lx-play { 0% { transform: translateX(0); } 30% { transform: translateX(360px); } 31%, 100% { transform: translateX(0); } }
+.lx .lx-pin { transform-box: fill-box; transform-origin: center; animation: 12s linear infinite both; }
+.lx .lx-pin1 { animation-name: lx-pop1; }
+.lx .lx-pin2 { animation-name: lx-pop2; }
+.lx .lx-pin3 { animation-name: lx-pop3; }
+@keyframes lx-pop1 { 0%, 5% { opacity: 0; transform: scale(0.3); } 9%, 100% { opacity: 1; transform: scale(1); } }
+@keyframes lx-pop2 { 0%, 13% { opacity: 0; transform: scale(0.3); } 17%, 100% { opacity: 1; transform: scale(1); } }
+@keyframes lx-pop3 { 0%, 21% { opacity: 0; transform: scale(0.3); } 25%, 100% { opacity: 1; transform: scale(1); } }
+.lx .lx-sel { animation: 12s linear infinite lx-sel; }
+@keyframes lx-sel { 0%, 38% { opacity: 0.35; } 42%, 100% { opacity: 1; } }
+.lx .lx-chip { animation: 12s linear infinite lx-chip; }
+@keyframes lx-chip { 0%, 40% { opacity: 0; transform: translateX(28px); } 46%, 100% { opacity: 1; transform: translateX(0); } }
+.lx .lx-bar { transform-box: fill-box; transform-origin: bottom; animation: 12s linear infinite lx-grow; }
+@keyframes lx-grow { 0%, 66% { transform: scaleY(0); } 74%, 100% { transform: scaleY(1); } }
+.lx .lx-badge { animation: 12s linear infinite lx-badge; }
+@keyframes lx-badge { 0%, 74% { opacity: 0; } 78%, 100% { opacity: 1; } }
+.lx .lx-check { stroke-dasharray: 30; animation: 12s linear infinite lx-draw; }
+@keyframes lx-draw { 0%, 78% { stroke-dashoffset: 30; } 86%, 100% { stroke-dashoffset: 0; } }
+@media (prefers-reduced-motion: reduce) {
+  .lx .lx-s, .lx .lx-play, .lx .lx-pin, .lx .lx-sel, .lx .lx-chip, .lx .lx-bar, .lx .lx-badge, .lx .lx-check { animation: none !important; }
+  .lx .lx-s2, .lx .lx-s3 { display: none; }
+  .lx .lx-check { stroke-dashoffset: 0; }
+}
+@media (max-width: 900px) {
+  .login-shell { grid-template-columns: minmax(0, 1fr); }
+  .lx { min-height: 0; padding: 24px 24px 20px; gap: 14px; }
+  .lx-scene { max-width: 420px; margin: 8px auto; }
+  .login-main { padding: 36px 22px 48px; }
+  .authbox h1 { font-size: 28px; }
+}
 
 /* ---- settings ---- */
 .set-grid { display: grid; grid-template-columns: 200px minmax(0, 1fr); gap: 36px; align-items: start; }
