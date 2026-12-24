@@ -21,7 +21,12 @@ export default async function StudioPage({ searchParams }: { searchParams: Promi
   const today = todayLocal();
   // Upcoming: yesterday through 90 days ahead. Past: the last 12 months up to yesterday, newest first (see the view).
   const range = past ? { from: addDays(today, -365), to: addDays(today, -1) } : { from: addDays(today, -1), to: addDays(today, 90) };
-  const clients = db.prepare("SELECT id, name FROM clients WHERE internal = 0 AND archived = 0 ORDER BY lower(name)").all() as { id: string; name: string }[];
+  const clientRows = db.prepare("SELECT id, name, client_type AS clientType FROM clients WHERE internal = 0 AND archived = 0 ORDER BY lower(name)").all() as { id: string; name: string; clientType: string | null }[];
+  // each client's first contact on file, whose name, email and phone fill the booking form
+  const contacts = db.prepare("SELECT cm.client_id AS clientId, cm.email, u.name, u.phone FROM client_members cm LEFT JOIN users u ON u.email = cm.email ORDER BY cm.email").all() as { clientId: string; email: string; name: string | null; phone: string | null }[];
+  const firstContact = new Map<string, { name: string; email: string; phone: string }>();
+  for (const c of contacts) if (!firstContact.has(c.clientId)) firstContact.set(c.clientId, { name: c.name ?? "", email: c.email, phone: c.phone ?? "" });
+  const clients = clientRows.map((c) => ({ ...c, contact: firstContact.get(c.id) ?? null }));
   return (
     <>
       <TopBar brand="Lasting Media" />

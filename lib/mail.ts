@@ -1,3 +1,4 @@
+import path from "node:path";
 import nodemailer, { type Transporter } from "nodemailer";
 import type SMTPPool from "nodemailer/lib/smtp-pool";
 import { db } from "./db";
@@ -25,11 +26,9 @@ function fromHeader(nameOverride?: string): string {
   return `"${site.replace(/["\\\r\n<>]/g, "")}" <${addr}>`;
 }
 
-// the logo is fetched by the recipient's mail app, so it needs a public https address
-function logoUrl(): string | null {
-  const base = (process.env.APP_URL ?? "").replace(/\/$/, "");
-  return base.startsWith("https://") ? `${base}/brand/lasting-media-sm.png` : null;
-}
+// The logo travels inside the email (an inline attachment), so every mail app shows it, including from a local server.
+const LOGO_CID = "lasting-media-logo";
+const logoAttachment = { filename: "lasting-media-logo.png", path: path.join(process.cwd(), "public/brand/lasting-media-black.png"), cid: LOGO_CID };
 
 const g = globalThis as unknown as { __mailer?: { key: string; t: Transporter } };
 
@@ -59,8 +58,8 @@ export async function sendMail(to: string, subject: string, text: string, opts: 
     from: fromHeader(opts.fromName),
     to, subject, text: plainText(text),
     ...(opts.replyTo ? { replyTo: opts.replyTo } : {}),
-    ...(opts.attachments?.length ? { attachments: opts.attachments } : {}),
-    html: renderEmail(text, { brand: workspaceName() === "Workspace" ? "Lasting Media" : workspaceName(), logoUrl: logoUrl(), cta: opts.cta, unsubscribeUrl: opts.unsubscribeUrl }),
+    attachments: [...(opts.attachments ?? []), logoAttachment],
+    html: renderEmail(text, { brand: workspaceName() === "Workspace" ? "Lasting Media" : workspaceName(), logoUrl: `cid:${LOGO_CID}`, cta: opts.cta, unsubscribeUrl: opts.unsubscribeUrl }),
     // tell auto-responders (out-of-office, vacation replies) not to answer machine-generated mail
     headers: { "Auto-Submitted": "auto-generated", "X-Auto-Response-Suppress": "All" },
     // RFC 8058 one-click unsubscribe, so mail clients can offer a native button

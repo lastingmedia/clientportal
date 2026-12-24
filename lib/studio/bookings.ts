@@ -2,7 +2,7 @@ import crypto from "node:crypto";
 import { db } from "../db";
 import { normEmail } from "../auth";
 import { REASON_TEXT, checkSlot, getRoom } from "./availability";
-import { amountFor } from "./pricing";
+import { bookingAmount } from "./pricing";
 import { getStudioSettings } from "./setup";
 import { addMinutes, minutesBetween, normLocal, nowLocal } from "./time";
 
@@ -38,16 +38,22 @@ export function createWalkin(b: BookingInput, by: string): { id: number } | Fail
   const minutes = minutesBetween(start, end);
   if (minutes <= 0) return { error: "The end must be after the start", status: 400 };
   if (minutes > 24 * 60) return { error: "A booking can be up to 24 hours", status: 400 };
+  // studios are booked by the hour: on the hour, for whole hours
+  if (minutes % 60 !== 0 || !start.endsWith(":00:00")) return { error: "Studio bookings start on the hour and run for whole hours", status: 400 };
   const name = one(b.clientName, 191), email = normEmail(b.clientEmail);
   if (!name) return { error: "Enter the client's name", status: 400 };
   if (!email) return { error: "Enter a valid email address for the client", status: 400 };
   const attendees = typeof b.attendeeCount === "number" && Number.isInteger(b.attendeeCount) && b.attendeeCount >= 1 && b.attendeeCount <= 500 ? b.attendeeCount : 1;
   let clientId: string | null = null;
+  let clientType: string | null = null;
   if (typeof b.clientId === "string" && b.clientId) {
-    if (!db.prepare("SELECT 1 FROM clients WHERE id = ?").get(b.clientId)) return { error: "Unknown client", status: 404 };
-    clientId = b.clientId;
+    const c = db.prepare("SELECT id, client_type FROM clients WHERE id = ?").get(b.clientId) as { id: string; client_type: string | null } | undefined;
+    if (!c) return { error: "Unknown client", status: 404 };
+    clientId = c.id;
+    clientType = c.client_type;
   }
-  const amount = amountFor(room, minutes);
+  // retainer clients are not charged for their studio time; everyone else pays the hourly rate
+  const amount = bookingAmount(room, minutes, clientType);
 
   const result = db.transaction((): { id: number } | Fail => {
     const check = checkSlot(room.id, start, end, { audience: "staff" });

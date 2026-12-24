@@ -18,8 +18,10 @@ function eventBody(b: BookingFull, roomName: string) {
   if ((b as BookingFull & { studio_look?: string }).studio_look) lines.push(`Look: ${(b as BookingFull & { studio_look?: string }).studio_look}`);
   if (b.notes) lines.push(`Notes: ${b.notes}`);
   lines.push(`Open in the studio app: ${baseUrl() ?? ""}/studio`);
+  // the calendar shows the client company when the booking is linked to one, otherwise the name on the booking
+  const company = b.client_id ? (db.prepare("SELECT name FROM clients WHERE id = ?").get(b.client_id) as { name: string } | undefined)?.name : undefined;
   return {
-    summary: `${roomName} — ${b.client_name}`,
+    summary: `${roomName} — ${company || b.client_name}`,
     description: lines.join("\n"),
     // start_at/end_at are naive studio times: a timeZone next to a bare dateTime tells Google which zone they are in, so nothing is converted here
     start: { dateTime: b.start_at.replace(" ", "T"), timeZone: studioTz() },

@@ -3,6 +3,8 @@ import { redirect } from "next/navigation";
 import ProjectsView from "@/components/projects-view";
 import ThumbBackfill from "@/components/thumb-backfill";
 import TopBar from "@/components/topbar";
+import TeamHome from "@/components/team-home";
+import { teamHomeData } from "@/lib/team-home";
 import ClientHome, { type HomeReports, type Need, type NextSession, type ReviewProject } from "@/components/client-home";
 import { awaitingMyApproval, changesSince, homeSeenAt, lastOpened, markHomeSeen, myClients } from "@/lib/home";
 import { currentUser, type User } from "@/lib/auth";
@@ -140,6 +142,15 @@ export default async function Dashboard({ searchParams }: { searchParams: Promis
   const sp = await searchParams;
   // clients land on their home; the review list (the Projects item for review clients) is the same page with ?view=list
   // the team and clients without Review land on the home page; the review list only exists while Review is on
+  // the team and admins (with Review off) get the studio home: today's sessions and what needs attention
+  if (user.owner && !hasService(user, "review")) {
+    const d = teamHomeData();
+    return (
+      <TeamHome greeting={greeting()} firstName={(user.name ?? "").trim().split(/\s+/)[0] ?? ""} isAdmin={!!user.admin}
+        todayLabel={new Intl.DateTimeFormat("en-US", { weekday: "long", month: "long", day: "numeric" }).format(new Date())}
+        sessions={d.sessions} attention={d.attention} awaiting={d.awaiting} />
+    );
+  }
   if (!hasService(user, "review") || (!user.owner && one(sp.view) !== "list")) return clientHome(user, one(sp.client));
   if (!hasService(user, "review")) redirect("/");
 

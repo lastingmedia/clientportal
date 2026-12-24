@@ -44,6 +44,8 @@ input:focus, textarea:focus, select:focus { outline: none; border-color: var(--a
 input::placeholder, textarea::placeholder { color: var(--faint); }
 input[type="checkbox"], input[type="radio"] { width: auto; accent-color: var(--accent); }
 select { cursor: pointer; padding-right: 8px; }
+/* studio page dropdowns: the arrow sits inset from the right edge, with room before it */
+.studio-select { -webkit-appearance: none; appearance: none; padding-right: 36px; background-color: var(--panel-2); background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8' viewBox='0 0 12 8'%3E%3Cpath d='M1 1.5l5 5 5-5' fill='none' stroke='currentColor' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E"); background-repeat: no-repeat; background-position: right 14px center; }
 option { background: var(--panel-2); }
 
 button { cursor: pointer; background: var(--panel-2); border: 1px solid var(--line); border-radius: 8px; padding: 7px 13px; transition: background 0.12s, border-color 0.12s; }

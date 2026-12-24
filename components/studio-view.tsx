@@ -4,20 +4,28 @@ import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import type { BookingView } from "@/lib/studio/bookings";
 import type { Room } from "@/lib/studio/setup";
-import { amountFor, dollars } from "@/lib/studio/pricing";
+import { amountFor, dollars, isRetainer } from "@/lib/studio/pricing";
 import { addMinutes } from "@/lib/studio/time";
 import BookingDetailPanel from "./studio-booking-detail";
 import { Icon } from "./icons";
 
-const day = (iso: string) => { const [y, m, d] = iso.slice(0, 10).split("-").map(Number); return new Date(y, m - 1, d).toLocaleDateString(undefined, { weekday: "long", month: "short", day: "numeric", year: "numeric" }); };
+// "Monday, Jan. 4th, 2027 - J.Pfaender": the header on each booking
+const ordinal = (n: number) => `${n}${n % 10 === 1 && n % 100 !== 11 ? "st" : n % 10 === 2 && n % 100 !== 12 ? "nd" : n % 10 === 3 && n % 100 !== 13 ? "rd" : "th"}`;
+const bookingHeader = (iso: string, client: string) => {
+  const [y, m, d] = iso.slice(0, 10).split("-").map(Number);
+  const dt = new Date(y, m - 1, d);
+  const weekday = dt.toLocaleDateString("en-US", { weekday: "long" });
+  const month = dt.toLocaleDateString("en-US", { month: "short" });
+  return `${weekday}, ${month}. ${ordinal(d)}, ${y} - ${client}`;
+};
 const clock = (s: string) => { const [h, m] = [Number(s.slice(11, 13)), s.slice(14, 16)]; return `${h % 12 || 12}:${m} ${h < 12 ? "AM" : "PM"}`; };
 const hours = (min: number) => `${Math.floor(min / 60) ? `${Math.floor(min / 60)} hr` : ""}${Math.floor(min / 60) && min % 60 ? " " : ""}${min % 60 ? `${min % 60} min` : ""}`;
-const DURATIONS = Array.from({ length: 24 }, (_, i) => (i + 1) * 30);
+const DURATIONS = Array.from({ length: 24 }, (_, i) => (i + 1) * 60); // studios are booked by the hour
 const STATUS: Record<string, { label: string; cls: string }> = { confirmed: { label: "Confirmed", cls: "s-approved" }, pending: { label: "Holding", cls: "s-in_review" }, cancelled: { label: "Cancelled", cls: "s-on_hold" }, abandoned: { label: "Abandoned", cls: "s-on_hold" } };
 const rates = (r: Room) => ({ hourly_rate_cents: r.hourlyRateCents, half_day_rate_cents: r.halfDayRateCents, full_day_rate_cents: r.fullDayRateCents });
 
 // The studio calendar for the team: upcoming bookings, a form to add one, and the actions on each (move, details, cancel).
-export default function StudioView({ rooms, bookings, clients, showClosed, past = false, unpaid = false, timezone, googleConnected }: { rooms: Room[]; bookings: BookingView[]; clients: { id: string; name: string }[]; showClosed: boolean; past?: boolean; unpaid?: boolean; timezone: string; googleConnected: boolean }) {
+export default function StudioView({ rooms, bookings, clients, showClosed, past = false, unpaid = false, timezone, googleConnected }: { rooms: Room[]; bookings: BookingView[]; clients: BookingClient[]; showClosed: boolean; past?: boolean; unpaid?: boolean; timezone: string; googleConnected: boolean }) {
   const router = useRouter();
   const activeRooms = rooms.filter((r) => r.active);
   const [roomFilter, setRoomFilter] = useState(0);
@@ -50,6 +58,7 @@ export default function StudioView({ rooms, bookings, clients, showClosed, past 
         <div><h1>Studio</h1><p className="badge" style={{ margin: "4px 0 0" }}>Times are studio time ({timezone.replace("_", " ")}).</p></div>
         <span className="spacer" />
         <Link href="/studio/today" className="btn-like btn-ico">Today&apos;s sessions</Link>
+        <Link href="/studio/hours" className="btn-like btn-ico">Hours report</Link>
         <Link href="/studio/setup" className="btn-like btn-ico"><Icon name="settings" size={16} />Set up studios</Link>
         <button className="primary btn-ico" disabled={noSetup} onClick={() => setAdding((v) => !v)}><Icon name="plus" size={16} />New booking</button>
       </div>
@@ -58,11 +67,11 @@ export default function StudioView({ rooms, bookings, clients, showClosed, past 
       {adding && !noSetup && <NewBooking rooms={activeRooms} clients={clients} onDone={(note) => { setAdding(false); setMsg(note); router.refresh(); }} />}
 
       <div style={{ display: "flex", gap: 12, alignItems: "center", flexWrap: "wrap", margin: "0 0 14px" }}>
-        <select aria-label="Studio" value={roomFilter} onChange={(e) => setRoomFilter(Number(e.target.value))}>
+        <select aria-label="Studio" className="studio-select" value={roomFilter} onChange={(e) => setRoomFilter(Number(e.target.value))}>
           <option value={0}>All studios</option>
           {activeRooms.map((r) => <option key={r.id} value={r.id}>{r.name}</option>)}
         </select>
-        <select aria-label="Period" value={unpaid ? "unpaid" : past ? "past" : "upcoming"} onChange={(e) => go(e.target.value, showClosed)}>
+        <select aria-label="Period" className="studio-select" value={unpaid ? "unpaid" : past ? "past" : "upcoming"} onChange={(e) => go(e.target.value, showClosed)}>
           <option value="upcoming">Upcoming</option>
           <option value="past">Past 12 months</option>
           <option value="unpaid">Unpaid</option>
@@ -77,12 +86,12 @@ export default function StudioView({ rooms, bookings, clients, showClosed, past 
       {days.length === 0 && <p className="badge">{unpaid ? "Nothing is unpaid. Every booking is settled." : "No bookings in this period."}</p>}
       {days.map((d) => (
         <section key={d} className="csec home-panel" style={{ marginBottom: 18, maxWidth: 880 }}>
-          <div className="csec-head"><h2 className="csec-name" style={{ fontSize: 15 }}>{day(d)}</h2></div>
           <div style={{ display: "grid", gap: 6, maxWidth: 860 }}>
             {shown.filter((b) => b.startAt.startsWith(d)).map((b) => {
               const st = b.holdExpired ? { label: "Hold expired", cls: "s-on_hold" } : STATUS[b.status] ?? STATUS.confirmed, live = b.status === "confirmed" || (b.status === "pending" && !b.holdExpired);
               return (
                 <div key={b.id} className="vrow" style={{ display: "block", marginBottom: 0, opacity: live ? 1 : 0.6 }}>
+                  <h2 className="csec-name" style={{ fontSize: 15, margin: "0 0 10px" }}>{bookingHeader(b.startAt, clients.find((c) => c.id === b.clientId)?.name ?? b.clientName)}</h2>
                   <div style={{ display: "flex", alignItems: "center", gap: 10, flexWrap: "wrap" }}>
                     <strong style={{ minWidth: 150 }}>{clock(b.startAt)} to {clock(b.endAt)}</strong>
                     <span>{b.roomName}</span>
@@ -120,7 +129,9 @@ export default function StudioView({ rooms, bookings, clients, showClosed, past 
   );
 }
 
-function NewBooking({ rooms, clients, onDone }: { rooms: Room[]; clients: { id: string; name: string }[]; onDone: (note: string) => void }) {
+type BookingClient = { id: string; name: string; clientType?: string | null; contact?: { name: string; email: string; phone: string } | null };
+
+function NewBooking({ rooms, clients, onDone }: { rooms: Room[]; clients: BookingClient[]; onDone: (note: string) => void }) {
   const today = new Date(); const iso = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
   const [f, setF] = useState({ roomId: rooms[0].id, date: iso(today), time: "10:00", minutes: 120, clientId: "", clientName: "", clientEmail: "", clientPhone: "", showTitle: "", notes: "" });
   const [times, setTimes] = useState<string[] | null>(null);
@@ -148,25 +159,25 @@ function NewBooking({ rooms, clients, onDone }: { rooms: Room[]; clients: { id: 
   return (
     <form onSubmit={submit} className="csec home-panel" style={{ display: "block", marginBottom: 20, maxWidth: 880 }}>
       <h2 className="csec-name" style={{ fontSize: 15, margin: "0 0 12px" }}>New booking</h2>
-      <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(170px, 1fr))", gap: 10 }}>
-        <label className="field"><span>Studio</span><select value={f.roomId} onChange={(e) => set("roomId", Number(e.target.value))}>{rooms.map((r) => <option key={r.id} value={r.id}>{r.name}</option>)}</select></label>
-        <label className="field"><span>Date</span><input type="date" value={f.date} onChange={(e) => set("date", e.target.value)} required /></label>
-        <label className="field"><span>Start</span><input type="time" step={900} value={f.time} onChange={(e) => set("time", e.target.value)} required /></label>
-        <label className="field"><span>Length</span><select value={f.minutes} onChange={(e) => set("minutes", Number(e.target.value))}>{DURATIONS.map((m) => <option key={m} value={m}>{hours(m)}</option>)}</select></label>
-      </div>
-      <div style={{ margin: "10px 0", display: "flex", gap: 6, flexWrap: "wrap", alignItems: "center" }}>
-        <span className="badge">Open starts that day:</span>
-        {times === null ? <span className="badge">checking…</span> : times.length === 0 ? <span className="badge">none inside the studio&apos;s hours (you can still book outside them)</span> : times.map((t) => <button type="button" key={t} className={t === f.time ? "primary" : ""} onClick={() => set("time", t)}>{clock(`0000-00-00 ${t}`)}</button>)}
-      </div>
-      <p className="badge" style={{ margin: "0 0 12px" }}>Price: <strong>{dollars(amountFor(rates(room), f.minutes))}</strong> ({hours(f.minutes)}). Paid outside the system for now.</p>
       <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(220px, 1fr))", gap: 10 }}>
-        <label className="field"><span>Client account <span className="badge">(optional)</span></span><select value={f.clientId} onChange={(e) => { const c = clients.find((x) => x.id === e.target.value); setF((x) => ({ ...x, clientId: e.target.value, clientName: x.clientName || c?.name || "" })); }}><option value="">Not linked</option>{clients.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}</select></label>
+        <label className="field"><span>Client account <span className="badge">(optional)</span></span><select value={f.clientId} onChange={(e) => { const c = clients.find((x) => x.id === e.target.value); const k = c?.contact; setF((x) => ({ ...x, clientId: e.target.value, clientName: k?.name || c?.name || x.clientName, clientEmail: k?.email ?? x.clientEmail, clientPhone: k?.phone ?? x.clientPhone })); }}><option value="">Not linked</option>{clients.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}</select></label>
         <label className="field"><span>Name</span><input value={f.clientName} onChange={(e) => set("clientName", e.target.value)} required maxLength={191} /></label>
         <label className="field"><span>Email</span><input type="email" value={f.clientEmail} onChange={(e) => set("clientEmail", e.target.value)} required /></label>
         <label className="field"><span>Phone <span className="badge">(optional)</span></span><input value={f.clientPhone} onChange={(e) => set("clientPhone", e.target.value)} maxLength={50} /></label>
         <label className="field"><span>Show or project <span className="badge">(optional)</span></span><input value={f.showTitle} onChange={(e) => set("showTitle", e.target.value)} maxLength={191} /></label>
       </div>
       <label className="field" style={{ marginTop: 10 }}><span>Notes <span className="badge">(optional)</span></span><textarea rows={2} value={f.notes} onChange={(e) => set("notes", e.target.value)} maxLength={4000} /></label>
+      <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(170px, 1fr))", gap: 10 }}>
+        <label className="field"><span>Studio</span><select value={f.roomId} onChange={(e) => set("roomId", Number(e.target.value))}>{rooms.map((r) => <option key={r.id} value={r.id}>{r.name}</option>)}</select></label>
+        <label className="field"><span>Date</span><input type="date" value={f.date} onChange={(e) => set("date", e.target.value)} required /></label>
+        <label className="field"><span>Start</span><input type="time" step={3600} value={f.time} onChange={(e) => set("time", e.target.value)} required /></label>
+        <label className="field"><span>Length</span><select value={f.minutes} onChange={(e) => set("minutes", Number(e.target.value))}>{DURATIONS.map((m) => <option key={m} value={m}>{hours(m)}</option>)}</select></label>
+      </div>
+      <div style={{ margin: "10px 0", display: "flex", gap: 6, flexWrap: "wrap", alignItems: "center" }}>
+        <span className="badge">Open starts that day:</span>
+        {times === null ? <span className="badge">checking…</span> : times.length === 0 ? <span className="badge">none inside the studio&apos;s hours (you can still book outside them)</span> : times.map((t) => <button type="button" key={t} className={t === f.time ? "primary" : ""} onClick={() => set("time", t)}>{clock(`0000-00-00 ${t}`)}</button>)}
+      </div>
+      {(() => { const c = clients.find((x) => x.id === f.clientId); const retainer = isRetainer(c?.clientType); return <p className="badge" style={{ margin: "0 0 12px" }}>Price: <strong>{retainer ? "No charge" : dollars(amountFor(rates(room), f.minutes))}</strong> ({hours(f.minutes)}){retainer ? ", included in the retainer" : ""}. Paid outside the system for now.</p>; })()}
       {err && <span className="err" role="alert" style={{ display: "block", marginTop: 8 }}>{err}</span>}
       <div style={{ marginTop: 12 }}><button className="primary" disabled={busy}>Book it</button></div>
     </form>

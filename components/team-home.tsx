@@ -1,0 +1,78 @@
+import Link from "next/link";
+import TopBar from "./topbar";
+import type { SessionRow } from "@/lib/studio/closeout";
+
+export type AttentionItem = { id: number; text: string; detail: string; startAt: string };
+
+const clock = (s: string) => { const h = Number(s.slice(11, 13)); return `${h % 12 || 12}:${s.slice(14, 16)} ${h < 12 ? "AM" : "PM"}`; };
+const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+const shortDay = (s: string) => `${MONTHS[Number(s.slice(5, 7)) - 1]} ${Number(s.slice(8, 10))}`;
+const flagLabel = (f: string) => (f === "balance_unpaid" ? "Balance unpaid" : f === "charge_unpaid" ? "Charge unpaid" : "Awaiting payment");
+
+export type TeamHomeProps = {
+  greeting: string; firstName: string; isAdmin: boolean; todayLabel: string;
+  sessions: (SessionRow & { extraCents: number })[];
+  attention: AttentionItem[];
+  awaiting: AttentionItem[];
+};
+
+// The team and admin home: today's studio sessions, and what needs someone to act on it.
+export default function TeamHome(p: TeamHomeProps) {
+  const link = (id: number) => (p.isAdmin ? `/studio/session/${id}` : null);
+  const row = { display: "flex", gap: 12, alignItems: "center", flexWrap: "wrap", padding: "12px 0", borderBottom: "1px solid var(--line-2)" } as const;
+  const rowLink = (href: string | null, children: React.ReactNode) => href ? <Link href={href} style={{ ...row, textDecoration: "none", color: "inherit" }}>{children}</Link> : <div style={row}>{children}</div>;
+  return (
+    <>
+      <TopBar centerSearch brand="Lasting Media" />
+      <div className="content">
+        <div className="page">
+          <h1 style={{ marginBottom: 2 }}>{p.greeting}{p.firstName ? `, ${p.firstName}` : ""}</h1>
+          <p className="badge" style={{ margin: "0 0 18px" }}>{p.todayLabel}</p>
+
+          <div className="home-grid">
+          <section className="csec home-panel" style={{ maxWidth: "none" }}>
+            <div className="csec-head">
+              <h2 className="csec-name">Today&apos;s sessions</h2><span className="spacer" />
+              {p.isAdmin && <Link href="/studio/today" className="btn-like">Day view</Link>}
+            </div>
+            {p.sessions.length === 0 && <p className="badge" style={{ margin: 0 }}>No sessions today.</p>}
+            {p.sessions.map((s) => (
+              <div key={s.id}>
+                {rowLink(link(s.id), <>
+                  <strong style={{ minWidth: 170 }}>{clock(s.startAt)} to {clock(s.endAt)}</strong>
+                  <span style={{ flex: 1 }}>{s.clientName}{s.showTitle ? <span className="badge">, {s.showTitle}</span> : null}</span>
+                  <span className="badge">{s.roomName}</span>
+                  {s.paymentFlag && <span className="status-pill s-in_review">{flagLabel(s.paymentFlag)}</span>}
+                </>)}
+              </div>
+            ))}
+          </section>
+
+          <section className="csec home-panel" style={{ maxWidth: "none" }}>
+            <div className="csec-head"><h2 className="csec-name">Needs attention</h2></div>
+            {p.attention.length === 0 && p.awaiting.length === 0 && <p className="badge" style={{ margin: 0 }}>Nothing needs attention right now.</p>}
+            {p.attention.map((a) => (
+              <div key={`a${a.id}`}>
+                {rowLink(link(a.id), <>
+                  <strong style={{ minWidth: 170 }}>{a.text}</strong>
+                  <span style={{ flex: 1 }}>{a.detail}</span>
+                  <span className="status-pill s-in_review">{shortDay(a.startAt)}</span>
+                </>)}
+              </div>
+            ))}
+            {p.awaiting.map((a) => (
+              <div key={`w${a.id}`}>
+                {rowLink(link(a.id), <>
+                  <strong style={{ minWidth: 170 }}>{a.text}</strong>
+                  <span style={{ flex: 1 }}>{a.detail}</span>
+                  <span className="badge">{shortDay(a.startAt)}</span>
+                </>)}
+              </div>
+            ))}
+          </section>
+          </div>
+        </div>
+      </div>
+    </>
+  );
+}

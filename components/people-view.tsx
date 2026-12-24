@@ -17,7 +17,7 @@ async function call(url: string, method: string, body?: object) {
 
 type Dialog = { kind: "add"; role: "team" | "client" } | { kind: "link"; person: string; link: string | null } | { kind: "remove"; p: Person } | { kind: "edit"; p: Person };
 
-export default function PeopleView({ people, me, admin, clients: clientList }: { people: Person[]; me: string; admin: boolean; clients: { id: string; name: string }[] }) {
+export default function PeopleView({ people, me, admin, clients: clientList, clientsSection }: { people: Person[]; me: string; admin: boolean; clients: { id: string; name: string }[]; clientsSection?: React.ReactNode }) {
   const router = useRouter();
   const [dialog, setDialog] = useState<Dialog | null>(null);
   const [name, setName] = useState("");
@@ -79,9 +79,9 @@ export default function PeopleView({ people, me, admin, clients: clientList }: {
 
       <section className="people-sec">
         <div className="sec-head"><h2 style={{ flex: 1 }}>Clients</h2>
-          <button className="primary btn-ico" onClick={() => { setName(""); setEmail(""); setErr(""); setClientId(clientList[0]?.id ?? "new"); setNewClient(""); setDialog({ kind: "add", role: "client" }); }}><Icon name="plus" size={16} />Add client contact</button></div>
-        <p className="badge" style={{ marginBottom: 10 }}>Each person belongs to a client and sees all of that client's projects, including new ones. Manage a client's people from its page.</p>
-        {contacts.length ? table(contacts, true) : <div className="empty" style={{ paddingTop: 30 }}><p>No client contacts yet. Add someone here, or open a client from the home page.</p></div>}
+          <button className="primary btn-ico" onClick={() => router.push("/settings/people/new")}><Icon name="plus" size={16} />Add client</button></div>
+        <p className="badge" style={{ marginBottom: 10 }}>Pick a client to see its details, services and people. Each person belongs to a client and sees all of that client's projects, including new ones.</p>
+        {clientsSection ?? (contacts.length ? table(contacts, true) : <div className="empty" style={{ paddingTop: 30 }}><p>No client contacts yet. Add someone here, or open a client from the home page.</p></div>)}
       </section>
 
       {dialog?.kind === "add" && (

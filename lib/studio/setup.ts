@@ -142,9 +142,20 @@ const setRules = (roomId: number, rules: Rule[]) => {
   for (const r of rules) ins.run(roomId, r.day, r.start, r.end);
 };
 
+// Each studio needs its own Google calendar. A blank calendar means the main one, so that counts too.
+function calendarClash(calendarId: string | undefined, roomId: number | null): Fail | null {
+  if (calendarId === undefined) return null;
+  const effective = cleanCalendarId(calendarId) || cleanCalendarId(getSetting("studio_google_calendar_id")) || "primary";
+  const rows = db.prepare("SELECT id, name, google_calendar_id FROM studio_rooms").all() as { id: number; name: string; google_calendar_id: string }[];
+  const other = rows.find((r) => r.id !== roomId && (cleanCalendarId(r.google_calendar_id) || cleanCalendarId(getSetting("studio_google_calendar_id")) || "primary") === effective);
+  return other ? { error: `${other.name} already uses that Google calendar. Each studio needs its own.`, status: 409 } : null;
+}
+
 export function createRoom(b: RoomInput): { id: number } | Fail {
   const c = cleanRoom(b, false);
   if ("error" in c) return c;
+  const clash = calendarClash(typeof b.googleCalendarId === "string" ? b.googleCalendarId : (b.googleCalendarId === undefined ? "" : undefined), null);
+  if (clash) return clash;
   const id = db.transaction(() => {
     const slug = uniqueSlug(c.fields.name as string);
     const r = db.prepare("INSERT INTO studio_rooms (name, slug, created_at) VALUES (?, ?, ?)").run(c.fields.name, slug, Date.now());
@@ -164,6 +175,8 @@ export function updateRoom(id: number, b: RoomInput): typeof ok | Fail {
   if (!db.prepare("SELECT 1 FROM studio_rooms WHERE id = ?").get(id)) return { error: "not found", status: 404 };
   const c = cleanRoom(b, true);
   if ("error" in c) return c;
+  const clash = calendarClash(typeof b.googleCalendarId === "string" ? b.googleCalendarId : undefined, id);
+  if (clash) return clash;
   db.transaction(() => applyRoom(id, c))();
   return ok;
 }

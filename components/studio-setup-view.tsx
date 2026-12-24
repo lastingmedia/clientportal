@@ -134,6 +134,37 @@ function Hours({ rules, onChange }: { rules: Rule[]; onChange: (r: Rule[]) => vo
   );
 }
 
+type CalChoice = { id: string; label: string; primary: boolean };
+let calendarCache: { connected: boolean; error?: string; calendars: CalChoice[] } | null = null;
+let calendarLoad: Promise<typeof calendarCache> | null = null;
+// One request for the whole page: every studio card reads the same list of the account's calendars.
+function loadCalendars() {
+  if (!calendarLoad) calendarLoad = fetch("/api/google/calendars").then((r) => r.json()).then((d) => (calendarCache = d)).catch(() => (calendarCache = { connected: false, calendars: [] }));
+  return calendarLoad;
+}
+
+// The studio's own Google calendar: picked from the connected account's calendars. Falls back to typing an ID if the list can't load.
+function CalendarPicker({ value, onChange }: { value: string; onChange: (v: string) => void }) {
+  const [list, setList] = useState<typeof calendarCache>(calendarCache);
+  useEffect(() => { if (!calendarCache) loadCalendars().then(setList); }, []);
+  const calendars = list?.calendars ?? [];
+  const main = calendars.find((c) => c.primary);
+  return (
+    <label className="field"><span>Google calendar</span>
+      {calendars.length > 0 ? (
+        <select value={value} onChange={(e) => onChange(e.target.value)}>
+          <option value="">Main calendar{main ? ` (${main.label})` : ""}</option>
+          {calendars.filter((c) => !c.primary).map((c) => <option key={c.id} value={c.id}>{c.label}</option>)}
+          {value && !calendars.some((c) => c.id === value) && <option value={value}>{value}</option>}
+        </select>
+      ) : (
+        <input value={value} onChange={(e) => onChange(e.target.value)} placeholder={list === null ? "Loading calendars…" : "Calendar ID"} />
+      )}
+      <span className="badge">{list?.connected === false ? "Connect Google Calendar above to pick from your calendars." : list?.error ? `Couldn't load calendars: ${list.error}` : "Each studio needs its own calendar. Blank means the main one."}</span>
+    </label>
+  );
+}
+
 function RoomCard({ room }: { room?: Room }) {
   const blank = { name: "", code: "", description: "", hourly: "0.00", half: "0.00", full: "0.00", deposit: "100", notice: "12", step: "60", gcal: "", publicBookable: false, active: true };
   const init = room ? { name: room.name, code: room.code, description: room.description, hourly: money(room.hourlyRateCents), half: money(room.halfDayRateCents), full: money(room.fullDayRateCents), deposit: String(room.depositPercent), notice: String(room.minNoticeHours), step: String(room.sessionIncrementMinutes), gcal: room.googleCalendarId, publicBookable: room.publicBookable, active: room.active } : blank;
@@ -142,6 +173,7 @@ function RoomCard({ room }: { room?: Room }) {
   const [open, setOpen] = useState(!room);
   const { busy, err, note, run } = useSave();
   const set = (k: keyof typeof f, v: string | boolean) => setF({ ...f, [k]: v });
+  const calendarField = () => <CalendarPicker value={String(f.gcal)} onChange={(v) => set("gcal", v)} />;
   const text = (k: keyof typeof f, label: string, extra?: string) => <label className="field"><span>{label}</span><input value={String(f[k])} onChange={(e) => set(k, e.target.value)} />{extra && <span className="badge">{extra}</span>}</label>;
   const body = () => ({ name: f.name, code: f.code, description: f.description, hourlyRateCents: cents(f.hourly), halfDayRateCents: cents(f.half), fullDayRateCents: cents(f.full), depositPercent: Number(f.deposit), minNoticeHours: Number(f.notice), sessionIncrementMinutes: Number(f.step), googleCalendarId: f.gcal, publicBookable: f.publicBookable, active: f.active, rules });
 
@@ -159,7 +191,7 @@ function RoomCard({ room }: { room?: Room }) {
           <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(170px, 1fr))", gap: 10 }}>
             {text("name", "Name")}{text("code", "Short code")}
             {text("hourly", "Rate per hour ($)", "1 to 3 hours")}{text("half", "Half-day rate per hour ($)", "4 to 7 hours")}{text("full", "Full-day rate per hour ($)", "8+ hours")}
-            {text("deposit", "Deposit (%)", "100 = paid in full at booking")}{text("notice", "Minimum notice (hours)")}{text("step", "Start times every (minutes)")}{text("gcal", "Google calendar ID", "This studio's calendar. Blank uses the default one.")}
+            {text("deposit", "Deposit (%)", "100 = paid in full at booking")}{text("notice", "Minimum notice (hours)")}{text("step", "Start times every (minutes)")}{calendarField()}
           </div>
           <label className="field"><span>Description</span><textarea rows={2} value={f.description} onChange={(e) => set("description", e.target.value)} /></label>
           <div style={{ display: "flex", gap: 20, flexWrap: "wrap", fontSize: 13 }}>

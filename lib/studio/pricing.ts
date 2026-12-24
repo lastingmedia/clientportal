@@ -11,4 +11,9 @@ export function rateForDuration(room: Rates, hours: number): number {
 
 export const amountFor = (room: Rates, minutes: number): number => Math.round(rateForDuration(room, minutes / 60) * (minutes / 60));
 
+// Retainer clients book from the studio hours already in their retainer, so their time is never charged.
+// Everyone else pays the hourly rate for the studio they book.
+export const isRetainer = (clientType: string | null | undefined): boolean => (clientType ?? "").trim().toLowerCase() === "retainer";
+export const bookingAmount = (room: Rates, minutes: number, clientType: string | null | undefined): number => (isRetainer(clientType) ? 0 : amountFor(room, minutes));
+
 export const dollars = (cents: number) => { const d = cents / 100; return "$" + (Number.isInteger(d) ? d.toLocaleString("en-US") : d.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })); };

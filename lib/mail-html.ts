@@ -31,7 +31,7 @@ export function renderEmail(text: string, o: { brand: string; logoUrl?: string |
         if (m && o.cta && m[2] === o.cta.url) return ""; // the button already goes there
         return m ? `<a href="${m[2]}" style="display:inline-block;margin:6px 14px 0 0;font-size:14px;font-weight:600;color:#17171c;text-decoration:underline">${esc(m[1] === "Open" ? "Open →" : m[1])}</a>` : `<div style="font-size:14px;color:#2b2b33">${linkify(l)}</div>`;
       }).join("");
-      out.push(`<div style="margin:0 0 18px;padding:14px 16px;border:1px solid #e6e4de;border-radius:10px"><div style="font-size:15px;font-weight:700;color:#17171c;margin:0 0 8px">${esc(lines[0])}</div>${bullets ? `<ul style="margin:0 0 4px;padding-left:18px">${bullets}</ul>` : ""}${links}</div>`);
+      out.push(`<div style="margin:0 0 18px;padding:14px 16px;border:1px solid #e6e4de"><div style="font-size:15px;font-weight:700;color:#17171c;margin:0 0 8px">${esc(lines[0])}</div>${bullets ? `<ul style="margin:0 0 4px;padding-left:18px">${bullets}</ul>` : ""}${links}</div>`);
     } else {
       // the button carries the main link, so a paragraph shouldn't repeat it as a raw URL
       const shown = (o.cta ? lines.map((l) => l.split(o.cta!.url).join("").trim()) : lines).filter((l) => l.length);
@@ -41,14 +41,14 @@ export function renderEmail(text: string, o: { brand: string; logoUrl?: string |
   const header = o.logoUrl
     ? `<img src="${o.logoUrl}" alt="${esc(o.brand)}" height="26" style="display:block;height:26px;width:auto;border:0">`
     : `<span style="font-size:13px;font-weight:700;letter-spacing:.14em;text-transform:uppercase;color:#ffffff">${esc(o.brand)}</span>`;
-  const button = o.cta ? `<table role="presentation" cellspacing="0" cellpadding="0" style="margin:8px 0 22px"><tr><td style="background:#17171c;border-radius:9px"><a href="${o.cta.url}" style="display:inline-block;padding:13px 24px;font-size:15px;font-weight:600;color:#ffffff;text-decoration:none">${esc(o.cta.label)}</a></td></tr></table>` : "";
+  const button = o.cta ? `<table role="presentation" cellspacing="0" cellpadding="0" align="left" style="margin:8px 0 22px"><tr><td style="background:#17171c"><a href="${o.cta.url}" style="display:inline-block;padding:13px 24px;font-size:15px;font-weight:600;color:#ffffff;text-decoration:none">${esc(o.cta.label)}</a></td></tr></table>` : "";
   const foot = footer.length
     ? footer.map((l) => { const m = /^(.*?):\s*(https?:\/\/\S+)$/.exec(l); return m ? `<a href="${m[2]}" style="color:#7a7a86;text-decoration:underline">${esc(m[1])}</a>` : esc(l); }).join(" &nbsp;·&nbsp; ")
     : "";
-  return `<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="color-scheme" content="light"></head><body style="margin:0;padding:0;background:#f2f1ed;-webkit-text-size-adjust:100%">
-<table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="background:#f2f1ed"><tr><td align="center" style="padding:26px 12px">
-<table role="presentation" width="560" cellspacing="0" cellpadding="0" style="max-width:560px;width:100%;background:#ffffff;border-radius:14px;overflow:hidden;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif">
-<tr><td style="background:#131317;padding:20px 28px">${header}</td></tr>
+  return `<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="color-scheme" content="light"></head><body style="margin:0;padding:0;background:#ffffff;-webkit-text-size-adjust:100%">
+<table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="background:#ffffff"><tr><td align="left" style="padding:26px 12px;text-align:left">
+<table role="presentation" width="560" cellspacing="0" cellpadding="0" align="left" style="max-width:560px;width:100%;background:#ffffff;text-align:left;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif">
+<tr><td style="background:#ffffff;padding:24px 28px 8px;text-align:left">${header}</td></tr>
 <tr><td style="padding:28px 28px 10px">${out.join("")}${button}</td></tr>
 <tr><td style="padding:6px 28px 26px;font-size:12.5px;line-height:1.7;color:#7a7a86;border-top:1px solid #efeee9">
 <div style="padding-top:16px">${footer.length ? foot : ""}${footer.length ? "<br>" : ""}Sent by ${esc(o.brand)}${o.unsubscribeUrl && !footer.length ? ` &nbsp;·&nbsp; <a href="${o.unsubscribeUrl}" style="color:#7a7a86;text-decoration:underline">Unsubscribe</a>` : ""}</div></td></tr>

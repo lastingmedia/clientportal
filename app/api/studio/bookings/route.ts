@@ -1,5 +1,6 @@
 import { guard, json } from "@/lib/guard";
 import { createWalkin } from "@/lib/studio/bookings";
+import * as mail from "@/lib/studio/mail";
 import { bookingWithPayments, listBookingsWithPayments } from "@/lib/studio/checkout";
 import { refreshBusy } from "@/lib/studio/google";
 import { kickCalendarSync } from "@/lib/studio/sync";
@@ -24,5 +25,6 @@ export async function POST(req: Request) {
   const r = createWalkin(b && typeof b === "object" ? b : {}, g.user.email);
   if ("error" in r) return json({ error: r.error, reason: r.reason }, r.status);
   kickCalendarSync(); // onto the studio's Google calendar
+  mail.bookingConfirmed(r.id, null, true); // the client gets their confirmation; the team entered it, so no team copy
   return json(bookingWithPayments(r.id), 201);
 }

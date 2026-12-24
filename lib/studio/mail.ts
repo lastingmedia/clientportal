@@ -62,7 +62,7 @@ export function bookingConfirmed(id: number, newAccountLink?: string | null, res
   const b = booking(id); if (!b) return;
   const base = baseUrl() ?? "";
   const x = db.prepare("SELECT studio_look, show_title FROM studio_bookings WHERE id = ?").get(id) as { studio_look: string; show_title: string } | undefined;
-  const money = b.deposit_cents >= b.amount_due_cents ? `${dollars(b.amount_due_cents)}, paid in full` : `${dollars(b.amount_due_cents)}. ${dollars(b.deposit_cents)} deposit paid now; the remaining ${dollars(b.amount_due_cents - b.deposit_cents)} is charged to your card when your session ends`;
+  const money = b.amount_due_cents === 0 ? "Included in your retainer, no charge" : b.deposit_cents >= b.amount_due_cents ? `${dollars(b.amount_due_cents)}, paid in full` : `${dollars(b.amount_due_cents)}. ${dollars(b.deposit_cents)} deposit paid now; the remaining ${dollars(b.amount_due_cents - b.deposit_cents)} is charged to your card when your session ends`;
   const lines = [`Hi ${b.client_name.split(" ")[0]},`, "", "You're booked! Here are your details:", "",
     `Studio: ${roomName(b)}${x?.studio_look ? ` (${x.studio_look})` : ""}`,
     `When: ${when(b.start_at, b.end_at)} (${hoursText(b.start_at, b.end_at)})`,
