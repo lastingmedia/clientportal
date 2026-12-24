@@ -1,6 +1,5 @@
 "use client";
 import { useState } from "react";
-import LoginArt from "@/components/login-art";
 
 const Icon = ({ d }: { d: React.ReactNode }) => (
   <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden>{d}</svg>
@@ -41,10 +40,7 @@ export default function LoginForm({ next }: { next: string }) {
   const sub = mode === "login" ? "Sign in with your email address and password to continue." : mode === "mfa" ? "Enter the code from your authenticator app." : mode === "sent" ? "" : "Enter your email and we'll send you a link to choose a password.";
 
   return (
-    <div className="login-shell">
-      <LoginArt />
-      <main className="login-main">
-        <div className="authbox">
+    <div className="authbox">
           <div>
             <h1>{heading}</h1>
             {sub && <p className="lsub">{sub}</p>}
@@ -90,8 +86,6 @@ export default function LoginForm({ next }: { next: string }) {
               <button type="button" className="linkbtn" onClick={() => { setErr(""); setMode("login"); }}>Back to sign in</button>
             </form>
           )}
-        </div>
-      </main>
     </div>
   );
 }
