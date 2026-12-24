@@ -9,6 +9,7 @@ export default function SettingsNav({ owner, admin }: { owner: boolean; admin: b
     { href: "/settings", label: "My account", icon: "user", show: true },
     { href: "/settings/people", label: "Team & clients", icon: "users", show: owner },
     { href: "/settings/site", label: "Site", icon: "settings", show: admin },
+    { href: "/settings/studio", label: "Studio", icon: "rect", show: admin },
     { href: "/settings/email", label: "Email", icon: "send", show: admin },
     { href: "/settings/integrations", label: "Integrations", icon: "external", show: admin },
     { href: "/settings/system", label: "System", icon: "panel", show: admin },

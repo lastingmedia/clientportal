@@ -10,9 +10,9 @@ export const dynamic = "force-dynamic";
 // must be the one this admin started (see google.startAuth).
 export async function GET(req: Request) {
   const url = new URL(req.url);
-  const back = (code: string) => NextResponse.redirect(new URL(`/studio/setup?google=${code}`, baseUrl() ?? url.origin));
+  const back = (code: string) => NextResponse.redirect(new URL(`/settings/studio?google=${code}`, baseUrl() ?? url.origin));
   const user = await currentUser();
-  if (!user?.admin) return NextResponse.redirect(new URL(`/login?next=${encodeURIComponent("/studio/setup")}`, baseUrl() ?? url.origin));
+  if (!user?.admin) return NextResponse.redirect(new URL(`/login?next=${encodeURIComponent("/settings/studio")}`, baseUrl() ?? url.origin));
   const error = url.searchParams.get("error");
   if (error) { google.recordError(`${error}${url.searchParams.get("error_description") ? `: ${url.searchParams.get("error_description")}` : ""}`.slice(0, 300)); return back("error"); }
   const r = await google.finishAuth(url.searchParams.get("state") ?? "", url.searchParams.get("code") ?? "", user.email);

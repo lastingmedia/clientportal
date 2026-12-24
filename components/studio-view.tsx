@@ -59,11 +59,11 @@ export default function StudioView({ rooms, bookings, clients, showClosed, past 
         <span className="spacer" />
         <Link href="/studio/today" className="btn-like btn-ico">Today&apos;s sessions</Link>
         <Link href="/studio/hours" className="btn-like btn-ico">Hours report</Link>
-        <Link href="/studio/setup" className="btn-like btn-ico"><Icon name="settings" size={16} />Set up studios</Link>
+        <Link href="/settings/studio" className="btn-like btn-ico"><Icon name="settings" size={16} />Set up studios</Link>
         <button className="primary btn-ico" disabled={noSetup} onClick={() => setAdding((v) => !v)}><Icon name="plus" size={16} />New booking</button>
       </div>
 
-      {noSetup && <div className="banner" style={{ borderRadius: 9, border: "1px solid rgba(245,165,36,0.35)", margin: "0 0 18px" }}>To take bookings you need at least one active studio (with weekly hours). <Link href="/studio/setup">Set them up</Link></div>}
+      {noSetup && <div className="banner" style={{ borderRadius: 9, border: "1px solid rgba(245,165,36,0.35)", margin: "0 0 18px" }}>To take bookings you need at least one active studio (with weekly hours). <Link href="/settings/studio">Set them up</Link></div>}
       {adding && !noSetup && <NewBooking rooms={activeRooms} clients={clients} onDone={(note) => { setAdding(false); setMsg(note); router.refresh(); }} />}
 
       <div style={{ display: "flex", gap: 12, alignItems: "center", flexWrap: "wrap", margin: "0 0 14px" }}>
