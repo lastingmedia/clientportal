@@ -59,7 +59,7 @@ export default function StudioView({ rooms, bookings, clients, showClosed, past 
         <span className="spacer" />
         <Link href="/studio/today" className="btn-like btn-ico">Today&apos;s sessions</Link>
         <Link href="/studio/hours" className="btn-like btn-ico">Hours report</Link>
-        <Link href="/settings/studio" className="btn-like btn-ico"><Icon name="settings" size={16} />Set up studios</Link>
+        <Link href="/settings/studio" className="btn-like btn-ico"><Icon name="settings" size={16} />Studio Settings</Link>
         <button className="primary btn-ico" disabled={noSetup} onClick={() => setAdding((v) => !v)}><Icon name="plus" size={16} />New booking</button>
       </div>
 
