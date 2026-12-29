@@ -7,7 +7,7 @@ import ChatLauncher from "./chat-launcher";
 import type { Card } from "@/lib/dashboard";
 
 // eventUrl opens the session in Google Calendar, in a new tab
-export type NextSession = { startAt: string; endAt: string; roomName: string; manageUrl: string | null; calendarUrl: string | null; eventUrl: string | null };
+export type NextSession = { startAt: string; endAt: string; roomName: string; manageUrl: string | null; moveUrl: string | null; cancelUrl: string | null; calendarUrl: string | null; eventUrl: string | null };
 export type ReviewProject = { id: string; name: string; files: number; updated: string };
 export type Switch = { id: string; name: string; logoUrl: string | null };
 export type Need = { text: string; href: string; assetId?: string };
@@ -68,7 +68,9 @@ export default function ClientHome(p: HomeProps) {
                   )}
                   <span style={{ flex: 1 }} />
                   {s.calendarUrl && <a href={s.calendarUrl} className="btn-like">Add to calendar</a>}
-                  {s.manageUrl && <a href={s.manageUrl} className="btn-like">Reschedule or cancel</a>}
+                  {s.manageUrl && <a href={s.manageUrl} className="btn-like">Details</a>}
+                  {s.moveUrl && <a href={s.moveUrl} className="btn-like">Move</a>}
+                  {s.cancelUrl && <a href={s.cancelUrl} className="btn-like" style={{ color: "#b42318" }}>Cancel</a>}
                 </div>
               ))}
             </div>

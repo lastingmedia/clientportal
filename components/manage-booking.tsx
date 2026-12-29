@@ -1,6 +1,6 @@
 "use client";
 import { useRouter } from "next/navigation";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import type { ManageView } from "@/lib/studio/manage";
 import { dollars } from "@/lib/studio/pricing";
 
@@ -20,6 +20,13 @@ export default function ManageBooking({ token, view }: { token: string; view: Ma
   const api = `/api/booking/${token}`;
   const st = STATUS[view.status] ?? STATUS.confirmed;
   const card = { background: "var(--panel)", borderRadius: 12, padding: 18, marginBottom: 16 } as const;
+  // a link from the client portal can open straight to Move or Cancel (?do=move, ?do=cancel)
+  useEffect(() => {
+    const d = new URLSearchParams(window.location.search).get("do");
+    if (d === "move" && view.canReschedule) openPicker();
+    if (d === "cancel" && view.status === "confirmed") cancel();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   async function openPicker() {
     setMode("pick"); setSlots(null); setNotice(null);

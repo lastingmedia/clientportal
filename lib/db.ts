@@ -429,7 +429,8 @@ function open() {
     db.exec("ALTER TABLE client_messages ADD COLUMN seen_by_team INTEGER NOT NULL DEFAULT 0");
     db.exec("ALTER TABLE client_messages ADD COLUMN seen_by_client INTEGER NOT NULL DEFAULT 0");
   }
-  if (!has("clients", "showcase")) db.exec("ALTER TABLE clients ADD COLUMN showcase TEXT"); // the services we give this client, as a JSON list of keys from lib/clients.ts SHOWCASE
+  if (!has("clients", "showcase")) db.exec("ALTER TABLE clients ADD COLUMN showcase TEXT");
+  if (!has("clients", "shows")) db.exec("ALTER TABLE clients ADD COLUMN shows TEXT"); // the shows this client records with us, as a JSON list of titles // the services we give this client, as a JSON list of keys from lib/clients.ts SHOWCASE
   if (!has("users", "home_seen_at")) db.exec("ALTER TABLE users ADD COLUMN home_seen_at INTEGER"); // when the person last opened their home page, for "since your last visit"
   if (!has("users", "tour_done_at")) db.exec("ALTER TABLE users ADD COLUMN tour_done_at INTEGER"); // when the first-visit tour was finished or exited
   // marketing consent: opt-in only, recorded with when and where it was given

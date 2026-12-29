@@ -74,7 +74,7 @@ export default function BookingDetailPanel({ id, startCancel, onClose, onChanged
           <Row label="Booked">{d.type === "walkin" ? "By the team (paid outside the app)" : "Online by the customer"}</Row>
           <Row label="Price">{dollars(b.amountDueCents)}{d.type === "public" && b.depositCents < b.amountDueCents ? `, deposit ${dollars(b.depositCents)}${d.balanceStatus === "pending" && d.balanceDueAt ? `, balance charged ${d.balanceDueAt.slice(0, 16).replace("T", " ")}` : `, balance ${d.balanceStatus.replace(/_/g, " ")}`}` : ""}</Row>
           {d.consent.at && <Row label="Card authorization">{when(d.consent.at)}{d.consent.ip ? `, from ${d.consent.ip}` : ""}{d.consent.version ? `, wording ${d.consent.version}` : ""}</Row>}
-          {d.type === "public" && <Row label="Customer's private link"><a href={d.manageUrl} target="_blank" rel="noreferrer">{d.manageUrl}</a></Row>}
+          {d.manageUrl && <Row label="Customer's private link"><a href={d.manageUrl} target="_blank" rel="noreferrer">{d.manageUrl}</a></Row>}
           {d.imported && Object.entries(d.imported).map(([k, v]) => <Row key={k} label={`From the old system: ${k.replace(/_/g, " ")}`}>{String(v)}</Row>)}
         </dl>
       )}

@@ -11,8 +11,8 @@ import * as mail from "./mail";
 import { getStudioSettings } from "./setup";
 import { addDays, addMinutes, minutesBetween, normDate, nowLocal, todayLocal } from "./time";
 
-// Customer self-service by the booking's private link (its manage token: a bearer credential, never the booking id). Only bookings made online
-// can be changed here; the team's own bookings are managed by the team. Ported from the plugin's manage-booking and confirmation pages.
+// Customer self-service by the booking's private link (its manage token: a bearer credential, never the booking id). Works for online and team-made
+// bookings alike; the studio's public rules (notice, hours) apply to any time the customer picks. Ported from the plugin's manage-booking and confirmation pages.
 type Fail = { error: string; status: number; reason?: string };
 const FAR = "9999";
 
@@ -21,7 +21,7 @@ export const studioAddress = () => (getSetting("studio_address") ?? "").trim();
 const organizerEmail = () => /<([^>]+)>/.exec(process.env.MAIL_FROM ?? "")?.[1] ?? (/^[^\s@<>]+@[^\s@<>]+$/.test((process.env.MAIL_FROM ?? "").trim()) ? process.env.MAIL_FROM!.trim() : adminEmails()[0] ?? "studio@example.com");
 
 const hoursUntil = (b: { start_at: string }) => minutesBetween(nowLocal(), b.start_at) / 60;
-const manageable = (b: BookingFull) => b.booking_type === "public" && b.status === "confirmed" && hoursUntil(b) > 0;
+const manageable = (b: BookingFull) => b.status === "confirmed" && hoursUntil(b) > 0;
 
 export type ManageView = {
   status: string; roomName: string; startAt: string; endAt: string; hours: number;
@@ -49,7 +49,7 @@ export function manageView(token: unknown): ManageView | null {
       payUrl: c.status === "failed" && b.status !== "cancelled" ? c.payment_link_url : null, // a way to pay is only offered for a charge that actually needs paying
     })),
     canModify: can, canReschedule, cutoffHours: cutoff,
-    reason: b.booking_type !== "public" ? "This booking was made by our team, so changes go through them." : b.status !== "confirmed" ? "" : until <= 0 ? "This session has started, so it can't be changed here." : !canReschedule ? `Rescheduling needs at least ${cutoff} hours' notice. You can still cancel, or contact us.` : "",
+    reason: b.status !== "confirmed" ? "" : until <= 0 ? "This session has started, so it can't be changed here." : !canReschedule ? `Rescheduling needs at least ${cutoff} hours' notice. You can still cancel, or contact us.` : "",
     studioAddress: studioAddress(),
     googleCalendarUrl: googleCalendarUrl({ start: b.start_at, end: b.end_at, title: `${room?.name ?? "Studio"}, Lasting Media Studio session`, details: `Manage this booking: ${baseUrl() ?? ""}/booking/${token}`, location: studioAddress() || "Lasting Media Studio" }),
     icsUrl: `/api/booking/${token}/ics`, waitingForPayment: b.status === "pending",

@@ -19,11 +19,14 @@ const clean = (s: unknown, max: number) => (typeof s === "string" ? s.replace(/\
 
 // The services we give a client, shown on their details. Each is a key here and a label for people to read.
 export const SHOWCASE = ["Studio Production", "Media Post-Production", "Social Media Development", "YouTube Development", "Creator Representation"] as const;
+export const showsOf = (raw: string | null | undefined): string[] => {
+  try { const v = JSON.parse(raw ?? "[]"); return Array.isArray(v) ? v.filter((x): x is string => typeof x === "string") : []; } catch { return []; }
+};
 export const showcaseOf = (raw: string | null | undefined): string[] => {
   try { const v = JSON.parse(raw ?? "[]"); return Array.isArray(v) ? v.filter((x): x is string => (SHOWCASE as readonly string[]).includes(x)) : []; } catch { return []; }
 };
 
-export type ClientRow = { id: string; name: string; internal: boolean; archived: boolean; notes: string | null; clientType: string; showcase: string[]; slackWebhook: string | null; projects: number; people: number; updatedAt: number; logoUrl: string | null };
+export type ClientRow = { id: string; name: string; internal: boolean; archived: boolean; notes: string | null; clientType: string; showcase: string[]; shows: string[]; slackWebhook: string | null; projects: number; people: number; updatedAt: number; logoUrl: string | null };
 
 export function internalClientId(): string {
   const r = db.prepare("SELECT id FROM clients WHERE internal = 1 ORDER BY created_at LIMIT 1").get() as { id: string } | undefined;
@@ -34,7 +37,7 @@ export function internalClientId(): string {
 }
 
 const rowOf = (r: { id: string; name: string; internal: number; archived: number; notes: string | null; client_type?: string | null; updated_at: number; logo: string | null }): ClientRow => ({
-  id: r.id, name: r.name, internal: !!r.internal, archived: !!r.archived, notes: r.notes, clientType: r.client_type ?? "", showcase: showcaseOf((r as { showcase?: string | null }).showcase), slackWebhook: (r as { slack_webhook?: string | null }).slack_webhook ?? null, logoUrl: r.logo ? `/api/clients/${r.id}/logo?v=${r.logo.slice(0, 8)}` : null,
+  id: r.id, name: r.name, internal: !!r.internal, archived: !!r.archived, notes: r.notes, clientType: r.client_type ?? "", showcase: showcaseOf((r as { showcase?: string | null }).showcase), shows: showsOf((r as { shows?: string | null }).shows), slackWebhook: (r as { slack_webhook?: string | null }).slack_webhook ?? null, logoUrl: r.logo ? `/api/clients/${r.id}/logo?v=${r.logo.slice(0, 8)}` : null,
   updatedAt: Math.max(r.updated_at, (db.prepare("SELECT MAX(updated_at) AS u FROM projects WHERE client_id = ?").get(r.id) as { u: number | null }).u ?? 0),
   projects: (db.prepare("SELECT COUNT(*) AS n FROM projects WHERE client_id = ?").get(r.id) as { n: number }).n,
   people: (db.prepare("SELECT COUNT(*) AS n FROM client_members WHERE client_id = ?").get(r.id) as { n: number }).n,
@@ -72,7 +75,7 @@ export function createClient(name: unknown, by: string, notes?: unknown, clientT
   return id;
 }
 
-export function updateClient(id: string, patch: { name?: unknown; notes?: unknown; clientType?: unknown; archived?: unknown; services?: unknown; showcase?: unknown; slackWebhook?: unknown }): { ok: true } | { error: string; status: number } {
+export function updateClient(id: string, patch: { name?: unknown; notes?: unknown; clientType?: unknown; archived?: unknown; services?: unknown; showcase?: unknown; slackWebhook?: unknown; shows?: unknown }): { ok: true } | { error: string; status: number } {
   const c = db.prepare("SELECT internal FROM clients WHERE id = ?").get(id) as { internal: number } | undefined;
   if (!c) return { error: "not found", status: 404 };
   if (patch.services !== undefined) {
@@ -82,6 +85,15 @@ export function updateClient(id: string, patch: { name?: unknown; notes?: unknow
     syncScopedShares(); // switching Review on or off grants or withdraws the client's access to its files
   }
   if (patch.clientType !== undefined) db.prepare("UPDATE clients SET client_type = ? WHERE id = ?").run(clean(patch.clientType, 40), id);
+  if (patch.shows !== undefined) {
+    const seen = new Set<string>(), list: string[] = [];
+    for (const x of Array.isArray(patch.shows) ? patch.shows : []) {
+      if (typeof x !== "string") continue;
+      const t = x.trim().slice(0, 120);
+      if (t && !seen.has(t.toLowerCase())) { seen.add(t.toLowerCase()); list.push(t); }
+    }
+    db.prepare("UPDATE clients SET shows = ? WHERE id = ?").run(JSON.stringify(list.slice(0, 100)), id);
+  }
   if (patch.showcase !== undefined) {
     const keep = (Array.isArray(patch.showcase) ? patch.showcase : []).filter((x): x is string => typeof x === "string" && (SHOWCASE as readonly string[]).includes(x));
     db.prepare("UPDATE clients SET showcase = ? WHERE id = ?").run(JSON.stringify([...new Set(keep)]), id);

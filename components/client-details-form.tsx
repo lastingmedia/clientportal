@@ -5,7 +5,7 @@ import { useState } from "react";
 export const CLIENT_TYPES = ["Retainer", "Project", "Studio"];
 export const SERVICE_LIST = ["Studio Production", "Media Post-Production", "Social Media Development", "YouTube Development", "Creator Representation"];
 
-export type ClientDetails = { id: string; name: string; notes: string | null; clientType?: string; logoUrl?: string | null; showcase?: string[]; slackWebhook?: string | null };
+export type ClientDetails = { id: string; name: string; notes: string | null; clientType?: string; logoUrl?: string | null; showcase?: string[]; slackWebhook?: string | null; shows?: string[] };
 
 // A client's details (logo, name, type and team notes), edited on the client's settings page.
 export default function ClientDetailsForm({ client }: { client: ClientDetails }) {
@@ -15,6 +15,8 @@ export default function ClientDetailsForm({ client }: { client: ClientDetails })
   const [clientType, setClientType] = useState(client.clientType ?? "");
   const [showcase, setShowcase] = useState<string[]>(client.showcase ?? []);
   const [slackWebhook, setSlackWebhook] = useState(client.slackWebhook ?? "");
+  const [shows, setShows] = useState<string[]>(client.shows ?? []);
+  const [showDraft, setShowDraft] = useState("");
   const [file, setFile] = useState<File | null>(null);
   const [removeLogo, setRemoveLogo] = useState(false);
   const [err, setErr] = useState("");
@@ -25,7 +27,7 @@ export default function ClientDetailsForm({ client }: { client: ClientDetails })
   async function save(e: React.FormEvent) {
     e.preventDefault();
     setBusy(true); setErr(""); setSaved(false);
-    const r = await fetch(`/api/clients/${client.id}`, { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ name, notes, clientType, showcase, slackWebhook }) });
+    const r = await fetch(`/api/clients/${client.id}`, { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ name, notes, clientType, showcase, slackWebhook, shows }) });
     const d = await r.json().catch(() => ({}));
     if (!r.ok) { setErr(d.error ?? "Couldn't save"); setBusy(false); return; }
     if (file) {
@@ -67,6 +69,24 @@ export default function ClientDetailsForm({ client }: { client: ClientDetails })
               {x}
             </label>
           ))}
+        </fieldset>
+        <fieldset style={{ border: 0, padding: 0, margin: 0, display: "grid", gap: 8 }}>
+          <legend style={{ marginBottom: 2 }}>Shows <span className="badge">(the shows this client records with us)</span></legend>
+          {shows.length > 0 && (
+            <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+              {shows.map((x) => (
+                <span key={x} className="pill" style={{ display: "inline-flex", alignItems: "center", gap: 6 }}>
+                  {x}
+                  <button type="button" aria-label={`Remove ${x}`} className="linkbtn" onClick={() => setShows((v) => v.filter((y) => y !== x))}>×</button>
+                </span>
+              ))}
+            </div>
+          )}
+          <div style={{ display: "flex", gap: 8 }}>
+            <input value={showDraft} maxLength={120} placeholder="Add a show" onChange={(e) => setShowDraft(e.target.value)}
+              onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); const t = showDraft.trim(); if (t && !shows.some((y) => y.toLowerCase() === t.toLowerCase())) setShows([...shows, t]); setShowDraft(""); } }} />
+            <button type="button" onClick={() => { const t = showDraft.trim(); if (t && !shows.some((y) => y.toLowerCase() === t.toLowerCase())) setShows([...shows, t]); setShowDraft(""); }} disabled={!showDraft.trim()}>Add show</button>
+          </div>
         </fieldset>
         <label className="field"><span>Notes <span className="badge">(optional, only the team sees these)</span></span><textarea rows={3} value={notes} maxLength={2000} onChange={(e) => setNotes(e.target.value)} placeholder="Billing contact, preferences…" /></label>
         <fieldset style={{ border: 0, padding: 0, margin: 0, display: "grid", gap: 8 }}>

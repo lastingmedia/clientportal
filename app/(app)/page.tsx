@@ -60,7 +60,7 @@ async function clientHome(user: User, clientParam: string | undefined) {
   const t = nowLocal();
   const mine = bookingsForCustomer(user.email);
   const confirmed = mine.filter((b) => b.status === "confirmed" && b.endAt >= t).reverse(); // soonest first
-  const tokens = new Map((confirmed.length ? db.prepare(`SELECT id, manage_token FROM studio_bookings WHERE booking_type = 'public' AND id IN (${confirmed.map(() => "?").join(",")})`).all(...confirmed.map((b) => b.id)) as { id: number; manage_token: string }[] : []).map((r) => [r.id, r.manage_token]));
+  const tokens = new Map((confirmed.length ? db.prepare(`SELECT id, manage_token FROM studio_bookings WHERE id IN (${confirmed.map(() => "?").join(",")})`).all(...confirmed.map((b) => b.id)) as { id: number; manage_token: string }[] : []).map((r) => [r.id, r.manage_token]));
   // Times and room come from the booking's Google Calendar event when it can be read; otherwise from the booking record, so a session is never dropped.
   const calRows = confirmed.length ? db.prepare(`SELECT id, google_event_id AS eventId, google_calendar_id AS calendarId FROM studio_bookings WHERE id IN (${confirmed.map(() => "?").join(",")})`).all(...confirmed.map((b) => b.id)) as { id: number; eventId: string | null; calendarId: string | null }[] : [];
   const calById = new Map(calRows.map((r) => [r.id, r]));
@@ -68,9 +68,9 @@ async function clientHome(user: User, clientParam: string | undefined) {
     const token = tokens.get(b.id);
     const row = calById.get(b.id);
     const ev = row?.eventId && row.calendarId ? await eventFor(row.calendarId, row.eventId) : null;
-    return { startAt: ev?.start ?? b.startAt, endAt: ev?.end ?? b.endAt, roomName: ev?.roomName ?? b.roomName, manageUrl: token ? `/booking/${token}` : null, calendarUrl: token ? `/api/booking/${token}/ics` : null, eventUrl: ev?.link ?? null };
+    return { startAt: ev?.start ?? b.startAt, endAt: ev?.end ?? b.endAt, roomName: ev?.roomName ?? b.roomName, manageUrl: token ? `/bookings/${token}` : null, moveUrl: token ? `/bookings/${token}?do=move` : null, cancelUrl: token ? `/bookings/${token}?do=cancel` : null, calendarUrl: token ? `/api/booking/${token}/ics` : null, eventUrl: ev?.link ?? null };
   }));
-  // Sessions put on a studio calendar by hand: shown when the title names one of the client's companies (titles read "Studio B — Client").
+  // Sessions put on a studio calendar by hand: shown when one of their invitees is a registered contact of the client.
   // Sessions put on a studio calendar by hand: shown when one of their attendees is a contact of this client.
   const contacts = new Set((db.prepare(`SELECT email FROM client_members WHERE client_id IN (${(selected ? [selected] : clients).map(() => "?").join(",")})`).all(...(selected ? [selected.id] : clients.map((c) => c.id))) as { email: string }[]).map((r) => r.email.trim().toLowerCase()));
   const bookedEventIds = new Set(calRows.map((r) => r.eventId).filter(Boolean));
@@ -78,7 +78,7 @@ async function clientHome(user: User, clientParam: string | undefined) {
   const onCalendars = await eventsBetween(today, addDays(today, 365));
   const byHand: NextSession[] = onCalendars.events
     .filter((e) => !bookedEventIds.has(e.eventId) && e.attendees.some((a) => contacts.has(a)) && e.end >= t)
-    .map((e) => ({ startAt: e.start, endAt: e.end, roomName: e.roomName, manageUrl: null, calendarUrl: null, eventUrl: e.link }));
+    .map((e) => ({ startAt: e.start, endAt: e.end, roomName: e.roomName, manageUrl: null, moveUrl: null, cancelUrl: null, calendarUrl: null, eventUrl: e.link }));
   const upcoming = [...fromBookings, ...byHand].sort((a, b) => (a.startAt < b.startAt ? -1 : a.startAt > b.startAt ? 1 : 0));
 
   const needs: Need[] = [

@@ -85,8 +85,8 @@ export default function StudioView({ rooms, bookings, clients, showClosed, past 
 
       {days.length === 0 && <p className="badge">{unpaid ? "Nothing is unpaid. Every booking is settled." : "No bookings in this period."}</p>}
       {days.map((d) => (
-        <section key={d} className="csec home-panel" style={{ marginBottom: 18, maxWidth: 880 }}>
-          <div style={{ display: "grid", gap: 6, maxWidth: 860 }}>
+        <section key={d} className="csec home-panel" style={{ marginBottom: 18, maxWidth: "none" }}>
+          <div style={{ display: "grid", gap: 6, maxWidth: "none" }}>
             {shown.filter((b) => b.startAt.startsWith(d)).map((b) => {
               const st = b.holdExpired ? { label: "Hold expired", cls: "s-on_hold" } : STATUS[b.status] ?? STATUS.confirmed, live = b.status === "confirmed" || (b.status === "pending" && !b.holdExpired);
               return (
@@ -129,11 +129,12 @@ export default function StudioView({ rooms, bookings, clients, showClosed, past 
   );
 }
 
-type BookingClient = { id: string; name: string; clientType?: string | null; contact?: { name: string; email: string; phone: string } | null };
+type BookingClient = { id: string; name: string; clientType?: string | null; shows?: string[]; contact?: { name: string; email: string; phone: string } | null };
 
 function NewBooking({ rooms, clients, onDone }: { rooms: Room[]; clients: BookingClient[]; onDone: (note: string) => void }) {
   const today = new Date(); const iso = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
   const [f, setF] = useState({ roomId: rooms[0].id, date: iso(today), time: "10:00", minutes: 120, clientId: "", clientName: "", clientEmail: "", clientPhone: "", showTitle: "", notes: "" });
+  const [showOther, setShowOther] = useState(false);
   const [times, setTimes] = useState<string[] | null>(null);
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState("");
@@ -164,7 +165,25 @@ function NewBooking({ rooms, clients, onDone }: { rooms: Room[]; clients: Bookin
         <label className="field"><span>Name</span><input value={f.clientName} onChange={(e) => set("clientName", e.target.value)} required maxLength={191} /></label>
         <label className="field"><span>Email</span><input type="email" value={f.clientEmail} onChange={(e) => set("clientEmail", e.target.value)} required /></label>
         <label className="field"><span>Phone <span className="badge">(optional)</span></span><input value={f.clientPhone} onChange={(e) => set("clientPhone", e.target.value)} maxLength={50} /></label>
-        <label className="field"><span>Show or project <span className="badge">(optional)</span></span><input value={f.showTitle} onChange={(e) => set("showTitle", e.target.value)} maxLength={191} /></label>
+        {(() => {
+          const shows = clients.find((c) => c.id === f.clientId)?.shows ?? [];
+          // a client with shows on file gets them as choices; "Other" keeps a free-typed title
+          if (shows.length === 0 || showOther) return (
+            <label className="field"><span>Show or project <span className="badge">(optional)</span></span>
+              <input value={f.showTitle} onChange={(e) => set("showTitle", e.target.value)} maxLength={191} placeholder={shows.length ? "Type the show" : ""} />
+              {shows.length > 0 && <button type="button" className="linkbtn" onClick={() => { setShowOther(false); set("showTitle", ""); }}>Choose from this client&apos;s shows</button>}
+            </label>
+          );
+          return (
+            <label className="field"><span>Show or project <span className="badge">(optional)</span></span>
+              <select value={shows.includes(f.showTitle) ? f.showTitle : ""} onChange={(e) => { if (e.target.value === "__other") { setShowOther(true); set("showTitle", ""); } else set("showTitle", e.target.value); }}>
+                <option value="">No show</option>
+                {shows.map((x) => <option key={x} value={x}>{x}</option>)}
+                <option value="__other">Other…</option>
+              </select>
+            </label>
+          );
+        })()}
       </div>
       <label className="field" style={{ marginTop: 10 }}><span>Notes <span className="badge">(optional)</span></span><textarea rows={2} value={f.notes} onChange={(e) => set("notes", e.target.value)} maxLength={4000} /></label>
       <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(170px, 1fr))", gap: 10 }}>

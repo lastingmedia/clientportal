@@ -314,8 +314,6 @@ export default function BookingFlow() {
           <h2 style={{ marginTop: 0 }}>{f.clientName.trim() ? `You're booked, ${f.clientName.trim().split(/\s+/)[0]}!` : "You're booked!"}</h2>
           <p className="badge" style={{ marginTop: 0 }}>A confirmation is on its way to {f.clientEmail}.</p>
           <div style={{ display: "flex", gap: 10, flexWrap: "wrap", margin: "0 0 18px" }}>
-            {booked.googleCalendarUrl && <a className="btn-like primary" href={booked.googleCalendarUrl} target="_blank" rel="noreferrer">Add to Google Calendar</a>}
-            <a className="btn-like" href={`/api/booking/${pay?.token}/ics`}>Apple / Outlook (.ics)</a>
             <a className="btn-like" href={`/booking/${pay?.token}`}>Reschedule or cancel</a>
             <a className="btn-like" href="/">Go to your dashboard</a>
           </div>
