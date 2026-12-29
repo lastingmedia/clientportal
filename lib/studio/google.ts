@@ -215,3 +215,51 @@ export function subtractInterval(blocks: Block[], start: string, end: string): B
   }
   return out;
 }
+
+// ---- what is on the calendars: read for the home screens ---------------------------------------------------------------------
+export type CalendarEvent = { eventId: string; calendarId: string; roomName: string; summary: string; start: string; end: string; allDay: boolean; link: string | null; attendees: string[] };
+type GEvent = { id?: string; status?: string; htmlLink?: string; summary?: string; attendees?: { email?: string }[]; start?: { date?: string; dateTime?: string }; end?: { date?: string; dateTime?: string } };
+
+// One Google event as a studio event: times in studio wall-clock time, all-day events as the whole date. Null when it has no usable time.
+function toEvent(e: GEvent, calendarId: string): CalendarEvent | null {
+  const allDay = !!e.start?.date && !e.start?.dateTime;
+  const start = allDay ? `${e.start?.date} 00:00:00` : e.start?.dateTime ? localFromMs(Date.parse(e.start.dateTime)) : "";
+  const end = allDay ? `${e.end?.date} 00:00:00` : e.end?.dateTime ? localFromMs(Date.parse(e.end.dateTime)) : "";
+  if (!start || !end) return null;
+  const room = db.prepare("SELECT name FROM studio_rooms WHERE google_calendar_id = ?").get(calendarId) as { name: string } | undefined;
+  return { eventId: e.id ?? "", calendarId, roomName: room?.name ?? calendarLabel(calendarId), summary: (e.summary ?? "").trim(), start, end, allDay, link: e.htmlLink ?? null, attendees: (e.attendees ?? []).map((a) => (a.email ?? "").trim().toLowerCase()).filter(Boolean) };
+}
+
+// Events on every studio calendar that start on a studio date from `from` to `to`, inclusive, sorted by start. A calendar that can't be
+// read is reported in `problems`; the others still come back.
+export async function eventsBetween(from: string, to: string): Promise<{ events: CalendarEvent[]; problems: string[] }> {
+  if (!isConnected()) return { events: [], problems: ["Google Calendar isn't connected, so upcoming sessions can't be shown. Connect it in Settings > Studio."] };
+  // A wide UTC window, trimmed to studio dates below, so a time zone can't drop an event at either edge.
+  const timeMin = new Date(Date.parse(`${from}T00:00:00Z`) - 86400_000).toISOString();
+  const timeMax = new Date(Date.parse(`${to}T00:00:00Z`) + 2 * 86400_000).toISOString();
+  const events: CalendarEvent[] = [], problems: string[] = [];
+  for (const cal of watchedCalendars()) {
+    const r = await api("GET", `/calendars/${encodeURIComponent(cal)}/events`, undefined, { timeMin, timeMax, singleEvents: "true", orderBy: "startTime", maxResults: "250" });
+    if (!r.ok) { problems.push(`${calendarLabel(cal)}: ${r.error.message}`); continue; }
+    for (const e of (r.data.items ?? []) as GEvent[]) {
+      if (e.status === "cancelled") continue;
+      const ev = toEvent(e, cal);
+      if (!ev) continue;
+      const date = ev.start.slice(0, 10);
+      if (date < from || date > to) continue;
+      events.push(ev);
+    }
+  }
+  events.sort((a, b) => (a.start < b.start ? -1 : a.start > b.start ? 1 : 0));
+  return { events, problems };
+}
+
+// One event by its ID, for a booking that was put on a calendar. Null when the event is gone or cancelled, or when Google can't be read.
+export async function eventFor(calendarId: string, eventId: string): Promise<CalendarEvent | null> {
+  if (!isConnected() || !calendarId || !eventId) return null;
+  const r = await api("GET", `/calendars/${encodeURIComponent(calendarId)}/events/${encodeURIComponent(eventId)}`);
+  if (!r.ok) return null;
+  const e = r.data as GEvent;
+  if (e.status === "cancelled") return null;
+  return toEvent(e, calendarId);
+}

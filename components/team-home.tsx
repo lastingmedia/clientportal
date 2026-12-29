@@ -1,7 +1,6 @@
 import Link from "next/link";
 import TopBar from "./topbar";
-import type { SessionRow } from "@/lib/studio/closeout";
-import type { UpcomingDay } from "@/lib/team-home";
+import type { HomeSession, UpcomingDay } from "@/lib/team-home";
 
 export type AttentionItem = { id: number; text: string; detail: string; startAt: string };
 
@@ -14,8 +13,9 @@ const flagLabel = (f: string) => (f === "balance_unpaid" ? "Balance unpaid" : f 
 
 export type TeamHomeProps = {
   greeting: string; firstName: string; isAdmin: boolean; todayLabel: string;
-  sessions: (SessionRow & { extraCents: number })[];
+  sessions: HomeSession[];
   upcoming: UpcomingDay[];
+  upcomingProblems: string[];
   attention: AttentionItem[];
   awaiting: AttentionItem[];
 };
@@ -24,7 +24,16 @@ export type TeamHomeProps = {
 export default function TeamHome(p: TeamHomeProps) {
   const link = (id: number) => (p.isAdmin ? `/studio/session/${id}` : null);
   const row = { display: "flex", gap: 12, alignItems: "center", flexWrap: "wrap", padding: "12px 0", borderBottom: "1px solid var(--line-2)" } as const;
-  const rowLink = (href: string | null, children: React.ReactNode) => href ? <Link href={href} style={{ ...row, textDecoration: "none", color: "inherit" }}>{children}</Link> : <div style={row}>{children}</div>;
+  // Links into the app open in place; a Google Calendar event opens in a new tab
+  const rowLink = (href: string | null, children: React.ReactNode, style: React.CSSProperties = row) => {
+    const plain = { ...style, textDecoration: "none", color: "inherit" };
+    if (!href) return <div style={style}>{children}</div>;
+    return /^https?:\/\//.test(href)
+      ? <a href={href} target="_blank" rel="noopener noreferrer" style={plain}>{children}</a>
+      : <Link href={href} style={plain}>{children}</Link>;
+  };
+  // sessions on the same day sit together with no rule between them; the rule goes between days
+  const sameDay = { ...row, borderBottom: "none", padding: "5px 0" } as const;
   return (
     <>
       <TopBar centerSearch brand="Lasting Media" />
@@ -42,10 +51,10 @@ export default function TeamHome(p: TeamHomeProps) {
             </div>
             {p.sessions.length === 0 && <p className="badge" style={{ margin: 0 }}>No sessions today.</p>}
             {p.sessions.map((s) => (
-              <div key={s.id}>
-                {rowLink(link(s.id), <>
-                  <strong style={{ minWidth: 170 }}>{clock(s.startAt)} to {clock(s.endAt)}</strong>
-                  <span style={{ flex: 1 }}>{s.clientName}{s.showTitle ? <span className="badge">, {s.showTitle}</span> : null}</span>
+              <div key={s.key}>
+                {rowLink(p.isAdmin ? s.href : null, <>
+                  <strong style={{ minWidth: 170 }}>{s.allDay ? "All day" : <>{clock(s.startAt)} to {clock(s.endAt)}</>}</strong>
+                  <span style={{ flex: 1 }}>{s.clientName}</span>
                   <span className="badge">{s.roomName}</span>
                   {s.paymentFlag && <span className="status-pill s-in_review">{flagLabel(s.paymentFlag)}</span>}
                 </>)}
@@ -54,21 +63,21 @@ export default function TeamHome(p: TeamHomeProps) {
           </section>
 
           <section className="csec home-panel" style={{ maxWidth: "none" }}>
-            <div className="csec-head"><h2 className="csec-name">Upcoming sessions</h2><span className="spacer" /><span className="badge">Next 14 days</span></div>
-            {p.upcoming.length === 0 && <p className="badge" style={{ margin: 0 }}>No sessions booked in the next 14 days.</p>}
-            {p.upcoming.map((d) => (
-              <div key={d.date} style={{ padding: "10px 0", borderBottom: "1px solid var(--line-2)" }}>
+            <div className="csec-head"><h2 className="csec-name">Upcoming sessions</h2><span className="spacer" /><span className="badge">Next 14 days, from the studio calendars</span></div>
+            {p.upcomingProblems.map((m) => <p key={m} className="err" role="alert" style={{ margin: "0 0 10px" }}>{m}</p>)}
+            {p.upcoming.length === 0 && p.upcomingProblems.length === 0 && <p className="badge" style={{ margin: 0 }}>No sessions booked in the next 14 days.</p>}
+            {p.upcoming.map((d, i) => (
+              <div key={d.date} style={{ padding: "10px 0", borderTop: i > 0 ? "1px solid var(--line-2)" : "none" }}>
                 <div style={{ display: "flex", gap: 12, alignItems: "baseline", flexWrap: "wrap" }}>
                   <strong style={{ minWidth: 170 }}>{longDay(d.date)}</strong>
                 </div>
                 {d.sessions.map((s) => (
-                  <div key={s.id}>
-                    {rowLink(link(s.id), <>
-                      <span style={{ minWidth: 170 }}>{clock(s.startAt)} to {clock(s.endAt)}</span>
-                      <span style={{ flex: 1 }}>{s.clientName}{s.showTitle ? <span className="badge">, {s.showTitle}</span> : null}</span>
+                  <div key={s.key}>
+                    {rowLink(p.isAdmin ? s.href : null, <>
+                      <span style={{ minWidth: 170 }}>{s.allDay ? "All day" : <>{clock(s.startAt)} to {clock(s.endAt)}</>}</span>
+                      <span style={{ flex: 1 }}>{s.clientName}</span>
                       <span className="badge">{s.roomName}</span>
-                      {s.paymentFlag && <span className="status-pill s-in_review">{flagLabel(s.paymentFlag)}</span>}
-                    </>)}
+                    </>, sameDay)}
                   </div>
                 ))}
               </div>

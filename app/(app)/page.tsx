@@ -20,6 +20,8 @@ import { db } from "@/lib/db";
 import { canReports, reportClients } from "@/lib/reports/access";
 import { snapshotsFor, totalsOf } from "@/lib/reports/vista";
 import { isYouTube } from "@/lib/reports/networks";
+import { eventFor, eventsBetween } from "@/lib/studio/google";
+import { addDays } from "@/lib/studio/time";
 import { officeHoursText, officeOpen } from "@/lib/office-hours";
 import { onboardingFor } from "@/lib/onboarding";
 import { showcaseOf } from "@/lib/clients";
@@ -59,10 +61,25 @@ async function clientHome(user: User, clientParam: string | undefined) {
   const mine = bookingsForCustomer(user.email);
   const confirmed = mine.filter((b) => b.status === "confirmed" && b.endAt >= t).reverse(); // soonest first
   const tokens = new Map((confirmed.length ? db.prepare(`SELECT id, manage_token FROM studio_bookings WHERE booking_type = 'public' AND id IN (${confirmed.map(() => "?").join(",")})`).all(...confirmed.map((b) => b.id)) as { id: number; manage_token: string }[] : []).map((r) => [r.id, r.manage_token]));
-  const upcoming: NextSession[] = confirmed.map((b) => {
+  // Times and room come from the booking's Google Calendar event when it can be read; otherwise from the booking record, so a session is never dropped.
+  const calRows = confirmed.length ? db.prepare(`SELECT id, google_event_id AS eventId, google_calendar_id AS calendarId FROM studio_bookings WHERE id IN (${confirmed.map(() => "?").join(",")})`).all(...confirmed.map((b) => b.id)) as { id: number; eventId: string | null; calendarId: string | null }[] : [];
+  const calById = new Map(calRows.map((r) => [r.id, r]));
+  const fromBookings: NextSession[] = await Promise.all(confirmed.map(async (b) => {
     const token = tokens.get(b.id);
-    return { startAt: b.startAt, endAt: b.endAt, roomName: b.roomName, manageUrl: token ? `/booking/${token}` : null, calendarUrl: token ? `/api/booking/${token}/ics` : null };
-  });
+    const row = calById.get(b.id);
+    const ev = row?.eventId && row.calendarId ? await eventFor(row.calendarId, row.eventId) : null;
+    return { startAt: ev?.start ?? b.startAt, endAt: ev?.end ?? b.endAt, roomName: ev?.roomName ?? b.roomName, manageUrl: token ? `/booking/${token}` : null, calendarUrl: token ? `/api/booking/${token}/ics` : null, eventUrl: ev?.link ?? null };
+  }));
+  // Sessions put on a studio calendar by hand: shown when the title names one of the client's companies (titles read "Studio B — Client").
+  // Sessions put on a studio calendar by hand: shown when one of their attendees is a contact of this client.
+  const contacts = new Set((db.prepare(`SELECT email FROM client_members WHERE client_id IN (${(selected ? [selected] : clients).map(() => "?").join(",")})`).all(...(selected ? [selected.id] : clients.map((c) => c.id))) as { email: string }[]).map((r) => r.email.trim().toLowerCase()));
+  const bookedEventIds = new Set(calRows.map((r) => r.eventId).filter(Boolean));
+  const today = t.slice(0, 10);
+  const onCalendars = await eventsBetween(today, addDays(today, 365));
+  const byHand: NextSession[] = onCalendars.events
+    .filter((e) => !bookedEventIds.has(e.eventId) && e.attendees.some((a) => contacts.has(a)) && e.end >= t)
+    .map((e) => ({ startAt: e.start, endAt: e.end, roomName: e.roomName, manageUrl: null, calendarUrl: null, eventUrl: e.link }));
+  const upcoming = [...fromBookings, ...byHand].sort((a, b) => (a.startAt < b.startAt ? -1 : a.startAt > b.startAt ? 1 : 0));
 
   const needs: Need[] = [
     ...(reviewOn ? awaitingMyApproval(user, clientId) : []).map((a) => ({ text: `Review and approve ${a.name} (${a.project})`, href: `/asset/${a.id}`, assetId: a.id })),
@@ -142,11 +159,11 @@ export default async function Dashboard({ searchParams }: { searchParams: Promis
   // the team and clients without Review land on the home page; the review list only exists while Review is on
   // the team and admins (with Review off) get the studio home: today's sessions and what needs attention
   if (user.owner && !hasService(user, "review")) {
-    const d = teamHomeData();
+    const d = await teamHomeData();
     return (
       <TeamHome greeting={greeting()} firstName={(user.name ?? "").trim().split(/\s+/)[0] ?? ""} isAdmin={!!user.admin}
         todayLabel={new Intl.DateTimeFormat("en-US", { weekday: "long", month: "long", day: "numeric" }).format(new Date())}
-        sessions={d.sessions} upcoming={d.upcoming} attention={d.attention} awaiting={d.awaiting} />
+        sessions={d.sessions} upcoming={d.upcoming} upcomingProblems={d.upcomingProblems} attention={d.attention} awaiting={d.awaiting} />
     );
   }
   if (!hasService(user, "review") || (!user.owner && one(sp.view) !== "list")) return clientHome(user, one(sp.client));
