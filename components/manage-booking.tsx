@@ -10,7 +10,7 @@ const shortDay = (d: string) => new Date(Number(d.slice(0, 4)), Number(d.slice(5
 const STATUS: Record<string, { label: string; cls: string }> = { confirmed: { label: "Confirmed", cls: "s-approved" }, cancelled: { label: "Cancelled", cls: "s-on_hold" }, pending: { label: "Waiting for payment", cls: "s-in_review" }, abandoned: { label: "Not completed", cls: "s-on_hold" } };
 
 // A customer's own booking: details, calendar links, and moving or cancelling it. The server decides what is allowed; this only shows it.
-export default function ManageBooking({ token, view }: { token: string; view: ManageView }) {
+export default function ManageBooking({ token, view, initial }: { token: string; view: ManageView; initial?: "move" | "cancel" }) {
   const router = useRouter();
   const [mode, setMode] = useState<"view" | "pick">("view");
   const [slots, setSlots] = useState<string[] | null>(null);
@@ -20,11 +20,10 @@ export default function ManageBooking({ token, view }: { token: string; view: Ma
   const api = `/api/booking/${token}`;
   const st = STATUS[view.status] ?? STATUS.confirmed;
   const card = { background: "var(--panel)", borderRadius: 12, padding: 18, marginBottom: 16 } as const;
-  // a link from the client portal can open straight to Move or Cancel (?do=move, ?do=cancel)
+  // opened from a booking row on a listing: Move or Cancel starts straight away
   useEffect(() => {
-    const d = new URLSearchParams(window.location.search).get("do");
-    if (d === "move" && view.canReschedule) openPicker();
-    if (d === "cancel" && view.status === "confirmed") cancel();
+    if (initial === "move" && view.canReschedule) openPicker();
+    if (initial === "cancel" && view.status === "confirmed") cancel();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 

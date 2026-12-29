@@ -1,12 +1,15 @@
 import { listBookings } from "./studio/bookings";
 import { db } from "./db";
 import { eventsBetween, type CalendarEvent } from "./studio/google";
+import { importHandMadeEvents } from "./studio/import-calendar";
+import { paymentSummary } from "./studio/charges";
+import { dollars } from "./studio/pricing";
 import { addDays, todayLocal } from "./studio/time";
 import type { AttentionItem } from "@/components/team-home";
 
 // A session on the home screen. It comes from a studio calendar event; when the event was made by the booking sync, the row also
 // links to the booking and carries its payment flag. Events made by hand on a calendar show as they are, without a link into the app.
-export type HomeSession = { key: string; startAt: string; endAt: string; allDay: boolean; clientName: string; roomName: string; paymentFlag: string; href: string | null };
+export type HomeSession = { key: string; startAt: string; endAt: string; allDay: boolean; clientName: string; roomName: string; paymentFlag: string; href: string | null; bookingId: number | null; status: string; priceLabel: string | null };
 export type UpcomingDay = { date: string; sessions: HomeSession[] };
 
 // Calendar titles are "Studio B — Blurry Creatures" (written by the booking sync). Anything else is shown as it is.
@@ -17,19 +20,24 @@ export const clientFromTitle = (summary: string) => {
 };
 
 // Bookings that were put on a calendar, keyed by their Google event ID.
-function bookingsByEvent(): Map<string, { id: number; paymentFlag: string }> {
-  const rows = db.prepare("SELECT id, google_event_id AS eventId, payment_flag AS paymentFlag FROM studio_bookings WHERE google_event_id IS NOT NULL AND status IN ('confirmed', 'pending')").all() as { id: number; eventId: string; paymentFlag: string }[];
-  return new Map(rows.map((r) => [r.eventId, { id: r.id, paymentFlag: r.paymentFlag ?? "" }]));
+type Booked = { id: number; paymentFlag: string; status: string; amount: number; type: string };
+function bookingsByEvent(): Map<string, Booked> {
+  const rows = db.prepare("SELECT id, google_event_id AS eventId, payment_flag AS paymentFlag, status, amount_due_cents AS amount, booking_type AS type FROM studio_bookings WHERE google_event_id IS NOT NULL AND status IN ('confirmed', 'pending')").all() as (Booked & { eventId: string })[];
+  return new Map(rows.map((r) => [r.eventId, { id: r.id, paymentFlag: r.paymentFlag ?? "", status: r.status, amount: r.amount, type: r.type }]));
 }
 
-function toSession(e: CalendarEvent, booked: Map<string, { id: number; paymentFlag: string }>): HomeSession {
+function toSession(e: CalendarEvent, booked: Map<string, Booked>): HomeSession {
   const b = booked.get(e.eventId);
+  const paid = b ? paymentSummary(b.id).paidCents : 0;
   return {
     key: `${e.calendarId}|${e.start}|${e.summary}`,
     startAt: e.start, endAt: e.end, allDay: e.allDay,
     clientName: clientFromTitle(e.summary), roomName: e.roomName,
     paymentFlag: b?.paymentFlag ?? "",
     href: b ? `/studio/session/${b.id}` : e.link,
+    bookingId: b?.id ?? null,
+    status: b?.status ?? "confirmed",
+    priceLabel: b ? (b.type === "walkin" ? `${dollars(b.amount)}, paid outside` : `${dollars(b.amount)}, paid ${dollars(paid)}`) : null,
   };
 }
 
@@ -37,6 +45,7 @@ function toSession(e: CalendarEvent, booked: Map<string, { id: number; paymentFl
 // The upcoming list has only dates with at least one event.
 export async function homeSessions(today: string, days = 14): Promise<{ today: HomeSession[]; upcoming: UpcomingDay[]; problems: string[] }> {
   const { events, problems } = await eventsBetween(today, addDays(today, days));
+  importHandMadeEvents(events); // hand-added sessions become bookings, so they link the same way
   const booked = bookingsByEvent();
   const todayList: HomeSession[] = [];
   const byDate = new Map<string, HomeSession[]>();

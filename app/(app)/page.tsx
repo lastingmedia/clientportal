@@ -21,6 +21,9 @@ import { canReports, reportClients } from "@/lib/reports/access";
 import { snapshotsFor, totalsOf } from "@/lib/reports/vista";
 import { isYouTube } from "@/lib/reports/networks";
 import { eventFor, eventsBetween } from "@/lib/studio/google";
+import { importHandMadeEvents } from "@/lib/studio/import-calendar";
+import { manageView } from "@/lib/studio/manage";
+import { dollars } from "@/lib/studio/pricing";
 import { addDays } from "@/lib/studio/time";
 import { officeHoursText, officeOpen } from "@/lib/office-hours";
 import { onboardingFor } from "@/lib/onboarding";
@@ -68,7 +71,10 @@ async function clientHome(user: User, clientParam: string | undefined) {
     const token = tokens.get(b.id);
     const row = calById.get(b.id);
     const ev = row?.eventId && row.calendarId ? await eventFor(row.calendarId, row.eventId) : null;
-    return { startAt: ev?.start ?? b.startAt, endAt: ev?.end ?? b.endAt, roomName: ev?.roomName ?? b.roomName, manageUrl: token ? `/bookings/${token}` : null, moveUrl: token ? `/bookings/${token}?do=move` : null, cancelUrl: token ? `/bookings/${token}?do=cancel` : null, calendarUrl: token ? `/api/booking/${token}/ics` : null, eventUrl: ev?.link ?? null };
+    const flag = b.paymentFlag ?? "";
+    return { startAt: ev?.start ?? b.startAt, endAt: ev?.end ?? b.endAt, roomName: ev?.roomName ?? b.roomName, clientName: b.clientName, status: b.status,
+      priceLabel: `Total ${dollars(b.amountDueCents)}, paid ${dollars(b.paidCents ?? 0)}`, flagLabel: flag ? (flag === "balance_unpaid" ? "Balance unpaid" : "Charge unpaid") : null,
+      token: token ?? null, view: token ? manageView(token) : null, calendarUrl: token ? `/api/booking/${token}/ics` : null, eventUrl: ev?.link ?? null };
   }));
   // Sessions put on a studio calendar by hand: shown when one of their invitees is a registered contact of the client.
   // Sessions put on a studio calendar by hand: shown when one of their attendees is a contact of this client.
@@ -76,9 +82,10 @@ async function clientHome(user: User, clientParam: string | undefined) {
   const bookedEventIds = new Set(calRows.map((r) => r.eventId).filter(Boolean));
   const today = t.slice(0, 10);
   const onCalendars = await eventsBetween(today, addDays(today, 365));
+  importHandMadeEvents(onCalendars.events);
   const byHand: NextSession[] = onCalendars.events
     .filter((e) => !bookedEventIds.has(e.eventId) && e.attendees.some((a) => contacts.has(a)) && e.end >= t)
-    .map((e) => ({ startAt: e.start, endAt: e.end, roomName: e.roomName, manageUrl: null, moveUrl: null, cancelUrl: null, calendarUrl: null, eventUrl: e.link }));
+    .map((e) => ({ startAt: e.start, endAt: e.end, roomName: e.roomName, clientName: e.summary || e.roomName, status: "confirmed", priceLabel: null, flagLabel: null, token: null, view: null, calendarUrl: null, eventUrl: e.link }));
   const upcoming = [...fromBookings, ...byHand].sort((a, b) => (a.startAt < b.startAt ? -1 : a.startAt > b.startAt ? 1 : 0));
 
   const needs: Need[] = [

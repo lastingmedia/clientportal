@@ -5,9 +5,11 @@ import ProjectCards from "./project-cards";
 import ApproveButton from "./approve-button";
 import ChatLauncher from "./chat-launcher";
 import type { Card } from "@/lib/dashboard";
+import type { ManageView } from "@/lib/studio/manage";
+import BookingRow from "./booking-row";
 
 // eventUrl opens the session in Google Calendar, in a new tab
-export type NextSession = { startAt: string; endAt: string; roomName: string; manageUrl: string | null; moveUrl: string | null; cancelUrl: string | null; calendarUrl: string | null; eventUrl: string | null };
+export type NextSession = { startAt: string; endAt: string; roomName: string; clientName: string; status: string; priceLabel: string | null; flagLabel: string | null; token: string | null; view: ManageView | null; calendarUrl: string | null; eventUrl: string | null };
 export type ReviewProject = { id: string; name: string; files: number; updated: string };
 export type Switch = { id: string; name: string; logoUrl: string | null };
 export type Need = { text: string; href: string; assetId?: string };
@@ -39,42 +41,31 @@ export default function ClientHome(p: HomeProps) {
   const projectsLink = p.reviewOn ? "/?view=list" : "/projects";
   const chip = (on: boolean) => ({ display: "inline-flex", alignItems: "center", gap: 8, padding: "6px 12px", borderRadius: 999, border: "1px solid var(--line-2)", background: on ? "var(--accent)" : "transparent", color: on ? "var(--on-accent)" : "var(--text)", textDecoration: "none", fontSize: 13, fontWeight: on ? 600 : 500 }) as const;
   const rowStyle = { display: "block", padding: "12px 14px", textDecoration: "none", color: "inherit" } as const;
-  // Sessions grouped by date, styled like the team's list: a rule between days, none between the sessions of one day.
-  const days: { date: string; sessions: NextSession[] }[] = [];
-  for (const s of p.upcoming) {
-    const date = s.startAt.slice(0, 10);
-    const last = days[days.length - 1];
-    if (last && last.date === date) last.sessions.push(s); else days.push({ date, sessions: [s] });
-  }
-  const sameDay = { display: "flex", gap: 12, alignItems: "center", flexWrap: "wrap", padding: "5px 0" } as const;
+  // Every booking uses the shared row, the same layout and actions as the team's studio page.
+  const STATUS: Record<string, { label: string; cls: string }> = { confirmed: { label: "Confirmed", cls: "s-approved" }, pending: { label: "Holding", cls: "s-in_review" }, cancelled: { label: "Cancelled", cls: "s-on_hold" } };
   const bookingsPanel = (
         <section className="csec home-panel" style={{ maxWidth: "none" }}>
           <div className="csec-head"><h2 className="csec-name">Upcoming sessions</h2><span className="spacer" /><Link href="/bookings" className="btn-like">View all</Link><Link href="/book" className="btn-like primary">Book a session</Link></div>
-          {days.length === 0 ? <p className="badge" style={{ margin: 0 }}>{p.bookingCount > 0 ? "Nothing coming up. Past sessions are under View all." : "Nothing booked yet."}</p> : days.map((d, i) => (
-            <div key={d.date} style={{ padding: "10px 0", borderTop: i > 0 ? "1px solid var(--line-2)" : "none" }}>
-              <strong style={{ display: "block", marginBottom: 2 }}>{longDay(d.date)}</strong>
-              {d.sessions.map((s) => (
-                <div key={s.startAt + s.roomName} style={sameDay}>
-                  {s.eventUrl ? (
-                    <a href={s.eventUrl} target="_blank" rel="noopener noreferrer" style={{ ...sameDay, flex: 1, padding: 0, textDecoration: "none", color: "inherit" }}>
-                      <span style={{ minWidth: 170 }}>{clock(s.startAt)} to {clock(s.endAt)}</span>
-                      <span className="badge">{s.roomName}</span>
-                    </a>
-                  ) : (
-                    <>
-                      <span style={{ minWidth: 170 }}>{clock(s.startAt)} to {clock(s.endAt)}</span>
-                      <span className="badge">{s.roomName}</span>
-                    </>
-                  )}
-                  <span style={{ flex: 1 }} />
-                  {s.calendarUrl && <a href={s.calendarUrl} className="btn-like">Add to calendar</a>}
-                  {s.manageUrl && <a href={s.manageUrl} className="btn-like">Details</a>}
-                  {s.moveUrl && <a href={s.moveUrl} className="btn-like">Move</a>}
-                  {s.cancelUrl && <a href={s.cancelUrl} className="btn-like" style={{ color: "#b42318" }}>Cancel</a>}
-                </div>
-              ))}
+          {p.upcoming.length === 0 ? <p className="badge" style={{ margin: 0 }}>{p.bookingCount > 0 ? "Nothing coming up. Past sessions are under View all." : "Nothing booked yet."}</p> : (
+            <div style={{ display: "grid", gap: 6 }}>
+              {p.upcoming.map((s) => {
+                const st = STATUS[s.status] ?? STATUS.confirmed;
+                return s.view && s.token ? (
+                  <BookingRow key={s.token} mode="client" token={s.token} view={s.view} startAt={s.startAt} endAt={s.endAt} roomName={s.roomName} clientName={s.clientName}
+                    status={s.status} statusLabel={st.label} statusCls={st.cls} priceLabel={s.priceLabel ?? undefined} flagLabel={s.flagLabel ?? undefined}
+                    extra={s.calendarUrl ? <a href={s.calendarUrl} className="btn-like">Add to calendar</a> : undefined} />
+                ) : (
+                  <div key={s.startAt + s.roomName} className="vrow" style={{ display: "flex", gap: 10, alignItems: "center", flexWrap: "wrap" }}>
+                    <strong style={{ minWidth: 150 }}>{clock(s.startAt)} to {clock(s.endAt)}</strong>
+                    <span>{s.roomName}</span>
+                    <span className="badge">{s.clientName}</span>
+                    <span style={{ flex: 1 }} />
+                    {s.eventUrl && <a href={s.eventUrl} target="_blank" rel="noopener noreferrer" className="btn-like">Open in Google Calendar</a>}
+                  </div>
+                );
+              })}
             </div>
-          ))}
+          )}
         </section>
   );
   if (!featureOn("homeExtras")) {

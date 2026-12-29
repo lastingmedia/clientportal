@@ -1,6 +1,7 @@
 import Link from "next/link";
 import TopBar from "./topbar";
 import type { HomeSession, UpcomingDay } from "@/lib/team-home";
+import BookingRow from "./booking-row";
 
 export type AttentionItem = { id: number; text: string; detail: string; startAt: string };
 
@@ -20,11 +21,33 @@ export type TeamHomeProps = {
   awaiting: AttentionItem[];
 };
 
+const STATUS: Record<string, { label: string; cls: string }> = { confirmed: { label: "Confirmed", cls: "s-approved" }, pending: { label: "Holding", cls: "s-in_review" }, cancelled: { label: "Cancelled", cls: "s-on_hold" } };
+
 // The team and admin home: today's studio sessions, and what needs someone to act on it.
 export default function TeamHome(p: TeamHomeProps) {
   const link = (id: number) => (p.isAdmin ? `/studio/session/${id}` : null);
   const row = { display: "flex", gap: 12, alignItems: "center", flexWrap: "wrap", padding: "12px 0", borderBottom: "1px solid var(--line-2)" } as const;
   // Links into the app open in place; a Google Calendar event opens in a new tab
+  // a session that is a studio booking uses the shared row (Details, Move, Cancel inline); an event without a booking opens in Google Calendar
+  const sessionRow = (s: HomeSession) => {
+    if (p.isAdmin && s.bookingId) {
+      const st = STATUS[s.status] ?? STATUS.confirmed;
+      return (
+        <BookingRow key={s.key} mode="admin" id={s.bookingId} startAt={s.startAt} endAt={s.endAt} roomName={s.roomName} clientName={s.clientName}
+          status={s.status} statusLabel={st.label} statusCls={st.cls} priceLabel={s.priceLabel ?? undefined} flagLabel={s.paymentFlag ? flagLabel(s.paymentFlag) : undefined} />
+      );
+    }
+    return (
+      <div key={s.key}>
+        {rowLink(p.isAdmin ? s.href : null, <>
+          <strong style={{ minWidth: 170 }}>{s.allDay ? "All day" : <>{clock(s.startAt)} to {clock(s.endAt)}</>}</strong>
+          <span style={{ flex: 1 }}>{s.clientName}</span>
+          <span className="badge">{s.roomName}</span>
+          {s.paymentFlag && <span className="status-pill s-in_review">{flagLabel(s.paymentFlag)}</span>}
+        </>)}
+      </div>
+    );
+  };
   const rowLink = (href: string | null, children: React.ReactNode, style: React.CSSProperties = row) => {
     const plain = { ...style, textDecoration: "none", color: "inherit" };
     if (!href) return <div style={style}>{children}</div>;
@@ -50,16 +73,7 @@ export default function TeamHome(p: TeamHomeProps) {
               {p.isAdmin && <Link href="/studio/today" className="btn-like">Day view</Link>}
             </div>
             {p.sessions.length === 0 && <p className="badge" style={{ margin: 0 }}>No sessions today.</p>}
-            {p.sessions.map((s) => (
-              <div key={s.key}>
-                {rowLink(p.isAdmin ? s.href : null, <>
-                  <strong style={{ minWidth: 170 }}>{s.allDay ? "All day" : <>{clock(s.startAt)} to {clock(s.endAt)}</>}</strong>
-                  <span style={{ flex: 1 }}>{s.clientName}</span>
-                  <span className="badge">{s.roomName}</span>
-                  {s.paymentFlag && <span className="status-pill s-in_review">{flagLabel(s.paymentFlag)}</span>}
-                </>)}
-              </div>
-            ))}
+            {p.sessions.map((s) => sessionRow(s))}
           </section>
 
           <section className="csec home-panel" style={{ maxWidth: "none" }}>
@@ -71,15 +85,7 @@ export default function TeamHome(p: TeamHomeProps) {
                 <div style={{ display: "flex", gap: 12, alignItems: "baseline", flexWrap: "wrap" }}>
                   <strong style={{ minWidth: 170 }}>{longDay(d.date)}</strong>
                 </div>
-                {d.sessions.map((s) => (
-                  <div key={s.key}>
-                    {rowLink(p.isAdmin ? s.href : null, <>
-                      <span style={{ minWidth: 170 }}>{s.allDay ? "All day" : <>{clock(s.startAt)} to {clock(s.endAt)}</>}</span>
-                      <span style={{ flex: 1 }}>{s.clientName}</span>
-                      <span className="badge">{s.roomName}</span>
-                    </>, sameDay)}
-                  </div>
-                ))}
+                {d.sessions.map((s) => sessionRow(s))}
               </div>
             ))}
           </section>

@@ -6,7 +6,8 @@ import { currentUser } from "@/lib/auth";
 import { studioRole } from "@/lib/studio/access";
 import { db } from "@/lib/db";
 import { listBookingsWithPayments } from "@/lib/studio/checkout";
-import { isConnected } from "@/lib/studio/google";
+import { eventsBetween, isConnected } from "@/lib/studio/google";
+import { importHandMadeEvents } from "@/lib/studio/import-calendar";
 import { listRooms } from "@/lib/studio/setup";
 import { addDays, studioTz, todayLocal } from "@/lib/studio/time";
 
@@ -29,6 +30,7 @@ export default async function StudioPage({ searchParams }: { searchParams: Promi
   const firstContact = new Map<string, { name: string; email: string; phone: string }>();
   for (const c of contacts) if (!firstContact.has(c.clientId)) firstContact.set(c.clientId, { name: c.name ?? "", email: c.email, phone: c.phone ?? "" });
   const clients = clientRows.map((c) => ({ ...c, contact: firstContact.get(c.id) ?? null }));
+  if (isConnected()) importHandMadeEvents((await eventsBetween(range.from, range.to)).events); // hand-added sessions become bookings
   return (
     <>
       <TopBar brand="Lasting Media" />

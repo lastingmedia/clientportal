@@ -6,18 +6,9 @@ import type { BookingView } from "@/lib/studio/bookings";
 import type { Room } from "@/lib/studio/setup";
 import { amountFor, dollars, isRetainer } from "@/lib/studio/pricing";
 import { addMinutes } from "@/lib/studio/time";
-import BookingDetailPanel from "./studio-booking-detail";
+import BookingRow, { bookingHeader } from "./booking-row";
 import { Icon } from "./icons";
 
-// "Monday, Jan. 4th, 2027 - J.Pfaender": the header on each booking
-const ordinal = (n: number) => `${n}${n % 10 === 1 && n % 100 !== 11 ? "st" : n % 10 === 2 && n % 100 !== 12 ? "nd" : n % 10 === 3 && n % 100 !== 13 ? "rd" : "th"}`;
-const bookingHeader = (iso: string, client: string) => {
-  const [y, m, d] = iso.slice(0, 10).split("-").map(Number);
-  const dt = new Date(y, m - 1, d);
-  const weekday = dt.toLocaleDateString("en-US", { weekday: "long" });
-  const month = dt.toLocaleDateString("en-US", { month: "short" });
-  return `${weekday}, ${month}. ${ordinal(d)}, ${y} - ${client}`;
-};
 const clock = (s: string) => { const [h, m] = [Number(s.slice(11, 13)), s.slice(14, 16)]; return `${h % 12 || 12}:${m} ${h < 12 ? "AM" : "PM"}`; };
 const hours = (min: number) => `${Math.floor(min / 60) ? `${Math.floor(min / 60)} hr` : ""}${Math.floor(min / 60) && min % 60 ? " " : ""}${min % 60 ? `${min % 60} min` : ""}`;
 const DURATIONS = Array.from({ length: 24 }, (_, i) => (i + 1) * 60); // studios are booked by the hour
@@ -33,8 +24,6 @@ export default function StudioView({ rooms, bookings, clients, showClosed, past 
   const [msg, setMsg] = useState("");
   const [err, setErr] = useState("");
   const [busy, setBusy] = useState(false);
-  const [open, setOpen] = useState<{ id: number; what: "move" | "details"; cancel?: boolean } | null>(null);
-  const [move, setMove] = useState("");
 
   async function call(url: string, method: string, body: object): Promise<{ ok: boolean; data: Record<string, unknown> }> {
     setBusy(true); setErr(""); setMsg("");
@@ -88,38 +77,14 @@ export default function StudioView({ rooms, bookings, clients, showClosed, past 
         <section key={d} className="csec home-panel" style={{ marginBottom: 18, maxWidth: "none" }}>
           <div style={{ display: "grid", gap: 6, maxWidth: "none" }}>
             {shown.filter((b) => b.startAt.startsWith(d)).map((b) => {
-              const st = b.holdExpired ? { label: "Hold expired", cls: "s-on_hold" } : STATUS[b.status] ?? STATUS.confirmed, live = b.status === "confirmed" || (b.status === "pending" && !b.holdExpired);
+              const status = b.holdExpired ? "abandoned" : b.status;
+              const st = b.holdExpired ? { label: "Hold expired", cls: "s-on_hold" } : STATUS[b.status] ?? STATUS.confirmed;
+              const priceLabel = b.type === "walkin" ? `${dollars(b.amountDueCents)}, paid outside` : `${dollars(b.amountDueCents)}, paid ${dollars(b.paidCents ?? 0)}${b.refundedCents ? `, refunded ${dollars(b.refundedCents)}` : ""}`;
+              const flagLabel = b.paymentFlag ? (b.paymentFlag === "balance_unpaid" ? "Balance unpaid" : "Charge unpaid") : undefined;
+              const calBadge = googleConnected && b.status === "confirmed" ? (b.onCalendar ? <span className="badge" title="This booking has an event on the studio's Google calendar">On Google Calendar</span> : <button disabled={busy} onClick={async () => { const r = await call(`/api/studio/bookings/${b.id}`, "PATCH", { action: "push_calendar" }); if (r.ok) setMsg("Put on the calendar."); }}>Put on calendar</button>) : undefined;
               return (
-                <div key={b.id} className="vrow" style={{ display: "block", marginBottom: 0, opacity: live ? 1 : 0.6 }}>
-                  <h2 className="csec-name" style={{ fontSize: 15, margin: "0 0 10px" }}>{bookingHeader(b.startAt, clients.find((c) => c.id === b.clientId)?.name ?? b.clientName)}</h2>
-                  <div style={{ display: "flex", alignItems: "center", gap: 10, flexWrap: "wrap" }}>
-                    <strong style={{ minWidth: 150 }}>{clock(b.startAt)} to {clock(b.endAt)}</strong>
-                    <span>{b.roomName}</span>
-                    <span className="badge">{b.clientName}{b.showTitle ? `, ${b.showTitle}` : ""}</span>
-                    <span className={`status-pill ${st.cls}`}>{st.label}</span>
-                    <span style={{ flex: 1 }} />
-                    <span className="badge">{b.type === "walkin" ? `${dollars(b.amountDueCents)}, paid outside` : `${dollars(b.amountDueCents)}, paid ${dollars(b.paidCents ?? 0)}${b.refundedCents ? `, refunded ${dollars(b.refundedCents)}` : ""}`}</span>
-                    {googleConnected && b.status === "confirmed" && (b.onCalendar ? <span className="badge" title="This booking has an event on the studio's Google calendar">On Google Calendar</span> : <button disabled={busy} onClick={async () => { const r = await call(`/api/studio/bookings/${b.id}`, "PATCH", { action: "push_calendar" }); if (r.ok) setMsg("Put on the calendar."); }}>Put on calendar</button>)}
-                    {b.paymentFlag && <span className="status-pill s-in_review">{b.paymentFlag === "balance_unpaid" ? "Balance unpaid" : "Charge unpaid"}</span>}
-                    <button disabled={busy} onClick={() => setOpen({ id: b.id, what: "details" })}>Details</button>
-                    {b.status === "confirmed" && (
-                      <>
-                        <button disabled={busy} onClick={() => { setOpen({ id: b.id, what: "move" }); setMove(b.startAt.slice(0, 16).replace(" ", "T")); }}>Move</button>
-                      </>
-                    )}
-                    {live && <button className="danger" disabled={busy} onClick={() => setOpen({ id: b.id, what: "details", cancel: true })}>Cancel</button>}
-                  </div>
-                  {b.notes && <div className="badge" style={{ marginTop: 6, whiteSpace: "pre-wrap" }}>{b.notes}</div>}
-                  {open?.id === b.id && open.what === "details" && <BookingDetailPanel id={b.id} startCancel={open.cancel} onClose={() => setOpen(null)} onChanged={() => router.refresh()} />}
-                  {open?.id === b.id && open.what === "move" && (
-                    <form style={{ display: "flex", gap: 8, marginTop: 10, alignItems: "center", flexWrap: "wrap" }} onSubmit={async (e) => { e.preventDefault(); const r = await call(`/api/studio/bookings/${b.id}`, "PATCH", { action: "reschedule", startAt: move.replace("T", " ") }); if (r.ok) { setOpen(null); setMsg("Moved."); } }}>
-                      <span className="badge">New start</span>
-                      <input type="datetime-local" step={900} value={move} onChange={(e) => setMove(e.target.value)} />
-                      <button className="primary" disabled={busy || !move}>Move it</button>
-                      <button type="button" onClick={() => setOpen(null)}>Close</button>
-                    </form>
-                  )}
-                </div>
+                <BookingRow key={b.id} mode="admin" id={b.id} startAt={b.startAt} endAt={b.endAt} roomName={b.roomName} clientName={clients.find((c) => c.id === b.clientId)?.name ?? b.clientName} showTitle={b.showTitle}
+                  status={status} statusLabel={st.label} statusCls={st.cls} priceLabel={priceLabel} flagLabel={flagLabel} notes={b.notes} extra={calBadge} />
               );
             })}
           </div>
