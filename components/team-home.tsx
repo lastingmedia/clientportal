@@ -34,7 +34,7 @@ export default function TeamHome(p: TeamHomeProps) {
       const st = STATUS[s.status] ?? STATUS.confirmed;
       return (
         <BookingRow key={s.key} mode="admin" id={s.bookingId} startAt={s.startAt} endAt={s.endAt} roomName={s.roomName} clientName={s.clientName}
-          status={s.status} statusLabel={st.label} statusCls={st.cls} priceLabel={s.priceLabel ?? undefined} flagLabel={s.paymentFlag ? flagLabel(s.paymentFlag) : undefined} />
+          actionsBelow status={s.status} statusLabel={st.label} statusCls={st.cls} priceLabel={s.priceLabel ?? undefined} flagLabel={s.paymentFlag ? flagLabel(s.paymentFlag) : undefined} />
       );
     }
     return (

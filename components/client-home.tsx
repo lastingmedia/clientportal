@@ -52,7 +52,7 @@ export default function ClientHome(p: HomeProps) {
                 const st = STATUS[s.status] ?? STATUS.confirmed;
                 return s.view && s.token ? (
                   <BookingRow key={s.token} mode="client" token={s.token} view={s.view} startAt={s.startAt} endAt={s.endAt} roomName={s.roomName} clientName={s.clientName}
-                    status={s.status} statusLabel={st.label} statusCls={st.cls} priceLabel={s.priceLabel ?? undefined} flagLabel={s.flagLabel ?? undefined}
+                    actionsBelow status={s.status} statusLabel={st.label} statusCls={st.cls} priceLabel={s.priceLabel ?? undefined} flagLabel={s.flagLabel ?? undefined}
                     extra={s.calendarUrl ? <a href={s.calendarUrl} className="btn-like">Add to calendar</a> : undefined} />
                 ) : (
                   <div key={s.startAt + s.roomName} className="vrow" style={{ display: "flex", gap: 10, alignItems: "center", flexWrap: "wrap" }}>

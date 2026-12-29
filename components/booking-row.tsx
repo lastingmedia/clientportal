@@ -20,7 +20,7 @@ export type RowShared = {
   status: string; statusLabel: string; statusCls: string; // status is "confirmed", "pending", "cancelled" or "abandoned"
   priceLabel?: string; flagLabel?: string; notes?: string; extra?: ReactNode;
 };
-export type BookingRowProps = RowShared & ({ mode: "admin"; id: number } | { mode: "client"; token: string; view: ManageView });
+export type BookingRowProps = RowShared & { actionsBelow?: boolean } & ({ mode: "admin"; id: number } | { mode: "client"; token: string; view: ManageView });
 
 type Open = null | "details" | "move" | "cancel";
 
@@ -45,6 +45,14 @@ export default function BookingRow(p: BookingRowProps) {
     setOpen(null); router.refresh();
   }
 
+  // the buttons: on the same line (studio page), or on their own line under the details (dashboards, actionsBelow)
+  const buttons = (
+    <>
+      <button onClick={() => toggle("details")}>Details</button>
+      {confirmed && <button onClick={() => toggle("move")}>Move</button>}
+      {live && <button className="danger" onClick={() => toggle("cancel")}>Cancel</button>}
+    </>
+  );
   return (
     <div className="vrow" style={{ display: "block", marginBottom: 0, opacity: live ? 1 : 0.6 }}>
       <h2 className="csec-name" style={{ fontSize: 15, margin: "0 0 10px" }}>{bookingHeader(p.startAt, p.clientName)}</h2>
@@ -53,14 +61,13 @@ export default function BookingRow(p: BookingRowProps) {
         <span>{p.roomName}</span>
         <span className="badge">{p.clientName}{p.showTitle ? `, ${p.showTitle}` : ""}</span>
         <span className={`status-pill ${p.statusCls}`}>{p.statusLabel}</span>
-        <span style={{ flex: 1 }} />
+        {!p.actionsBelow && <span style={{ flex: 1 }} />}
         {p.priceLabel && <span className="badge">{p.priceLabel}</span>}
         {p.flagLabel && <span className="status-pill s-in_review">{p.flagLabel}</span>}
         {p.extra}
-        <button onClick={() => toggle("details")}>Details</button>
-        {confirmed && <button onClick={() => toggle("move")}>Move</button>}
-        {live && <button className="danger" onClick={() => toggle("cancel")}>Cancel</button>}
+        {!p.actionsBelow && buttons}
       </div>
+      {p.actionsBelow && <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap", marginTop: 8 }}>{buttons}</div>}
       {p.notes && <div className="badge" style={{ marginTop: 6, whiteSpace: "pre-wrap" }}>{p.notes}</div>}
 
       {open === "details" && p.mode === "admin" && <BookingDetailPanel id={p.id} startCancel={false} onClose={() => setOpen(null)} onChanged={() => router.refresh()} />}
