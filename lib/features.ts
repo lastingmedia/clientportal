@@ -3,7 +3,7 @@
 export const FEATURES: Record<string, boolean> = {
   review: false, // Review: files, comments and approvals
   projects: false, // Project dashboard
-  reports: false, // Reports (Google Analytics, YouTube, Vista Social)
+  reports: true, // Reports (YouTube, Vista Social)
   onboarding: false, // Client onboarding steps (profile, brand, approvers)
   homeExtras: false, // The rest of the home page (Needs your attention, pick up, team, reports). Off: only studio bookings show.
 };

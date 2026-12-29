@@ -3,9 +3,10 @@ import Link from "next/link";
 import { useState } from "react";
 import type { Figures, Option, Provider } from "@/lib/reports/google";
 import type { VistaProfile } from "@/lib/reports/vista";
+import { isYouTube } from "@/lib/reports/networks";
 
 type VistaData = {
-  mapped: number[]; isOwner: boolean; previous: Record<string, number> | null;
+  mapped: number[]; isOwner: boolean; sample: boolean; previousProfiles: VistaProfile[];
   latest: { weekStart: string; weekEnd: string; takenAt: number; profiles: VistaProfile[]; totals: Record<string, number> } | null;
 };
 // Plain-language labels; the explanation sits under each name, and in the tooltip.
@@ -14,45 +15,89 @@ const VISTA_HELP: Record<string, string> = { followers: "People following the ac
 
 export type ReportsProps = {
   clients: { id: string; name: string }[]; selected: string; configured: boolean; connected: boolean;
-  targets: Record<Provider, Option | null>; options: { ga4: Option[]; youtube: Option[]; error: string | null } | null;
+  targets: Record<Provider, Option | null>; options: { youtube: Option[]; error: string | null } | null;
   figures: Figures | null; notice: string | null; message: string | null;
   vista: VistaData; clientId: string;
 };
 
-const GA_LABELS: Record<string, string> = { users: "Visitors", sessions: "Visits", views: "Pages viewed", engaged: "Engaged visits" };
-const GA_HELP: Record<string, string> = { users: "Different people who came to the website", sessions: "Each time someone came to the website", views: "Pages people looked at", engaged: "Visits where someone stayed a while or interacted" };
 const YT_LABELS: Record<string, string> = { views: "Views", estimatedMinutesWatched: "Minutes watched", subscribersGained: "New subscribers", likes: "Likes" };
 const YT_HELP: Record<string, string> = { views: "Times your videos were played", estimatedMinutesWatched: "Total time people spent watching", subscribersGained: "People who subscribed in the period", likes: "Likes on your videos" };
 
-// The change from the previous 28 days, as a readable percentage.
-function change(now: number, before: number) {
-  if (!before) return now ? "new" : "";
-  const p = Math.round(((now - before) / before) * 100);
-  return `${p > 0 ? "+" : ""}${p}%`;
+// Platform names and icons for the Vista cards. Networks without a logo get a letter badge.
+const NET: Record<string, string> = { facebook: "Facebook", instagram: "Instagram", tiktok: "TikTok", youtube: "YouTube", linkedin: "LinkedIn", x: "X", threads: "Threads", pinterest: "Pinterest", snapchat: "Snapchat" };
+const LOGO: Record<string, string> = { facebook: "/brand/facebook.png", instagram: "/brand/instagram.png", tiktok: "/brand/tiktok.png", youtube: "/brand/youtube.png" };
+const ABBR: Record<string, string> = { facebook: "f", instagram: "IG", tiktok: "TT", youtube: "YT", linkedin: "in", x: "X", threads: "@", pinterest: "P", snapchat: "S" };
+const networkName = (n: string) => NET[n.toLowerCase()] ?? (n ? n[0].toUpperCase() + n.slice(1) : "Other");
+function networkIcon(n: string) {
+  return LOGO[n.toLowerCase()] ? (
+    /* eslint-disable-next-line @next/next/no-img-element */
+    <img src={LOGO[n.toLowerCase()]} alt="" width={32} height={32} style={{ width: 32, height: 32, flex: "none", objectFit: "contain" }} />
+  ) : (
+    <span aria-hidden style={{ width: 40, height: 40, borderRadius: 20, background: "var(--panel-3)", display: "inline-flex", alignItems: "center", justifyContent: "center", fontWeight: 650, fontSize: 13, flex: "none" }}>{ABBR[n.toLowerCase()] ?? (n[0] ?? "?").toUpperCase()}</span>
+  );
+}
+const handleOf = (p: VistaProfile) => (p.username ? `@${p.username}` : p.name.replace(/\s*\([^)]*\)\s*$/, ""));
+
+// Adds up the Vista metrics across a set of profiles.
+function sumOf(profiles: VistaProfile[]): Record<string, number> {
+  const out: Record<string, number> = {};
+  for (const k of Object.keys(VISTA_LABELS)) out[k] = profiles.reduce((s, p) => s + ((p as unknown as Record<string, number>)[k] ?? 0), 0);
+  return out;
 }
 
-function Table({ title, logo, name, current, previous, labels, help }: { title: string; logo: string; name: string; current: Record<string, number>; previous: Record<string, number>; labels: Record<string, string>; help: Record<string, string> }) {
+// One card of metric rows: a platform, or the total across several.
+// The change against the previous period, as an arrow and a percentage. Nothing shows when there is no earlier figure.
+function Change({ now, before }: { now: number; before: number | null }) {
+  if (before == null) return null;
+  if (!before) return now ? <span className="chg chg-up">new</span> : null;
+  const p = Math.round(((now - before) / before) * 100);
+  if (p === 0) return <span className="chg">0%</span>;
+  return <span className={`chg ${p > 0 ? "chg-up" : "chg-down"}`}>{p > 0 ? "↑" : "↓"} {Math.abs(p)}%</span>;
+}
+
+// A card per platform, as laid out in the mockup: the platform header, then one row of metrics.
+function PlatformCard({ icon, title, sub, labels, help, values, before }: {
+  icon: React.ReactNode; title: string; sub: string | null;
+  labels: Record<string, string>; help: Record<string, string>;
+  values: Record<string, number>; before: Record<string, number> | null;
+}) {
   return (
-    <section className="csec home-panel">
-      <div className="csec-head">
-        {/* eslint-disable-next-line @next/next/no-img-element */}
-        <img src={logo} alt={title} style={{ height: 22, width: "auto", display: "block" }} />
-        <span className="badge">{name}</span>
+    <section className="csec home-panel platform-card" style={{ margin: 0 }}>
+      <div className="platform-head">
+        {icon}
+        <div style={{ minWidth: 0 }}>
+          <div style={{ fontSize: 17, fontWeight: 650, lineHeight: 1.2 }}>{title}</div>
+          {sub && <div className="badge" style={{ margin: "2px 0 0", fontSize: 13, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{sub}</div>}
+        </div>
       </div>
-      <table style={{ width: "100%", borderCollapse: "collapse", fontSize: 14 }}>
-        <thead><tr style={{ color: "var(--dim)", textAlign: "left" }}><th style={{ padding: "6px 0", fontWeight: 500 }}>Last 28 days</th><th style={{ textAlign: "right", fontWeight: 500 }}>Now</th><th style={{ textAlign: "right", fontWeight: 500 }}>Before</th><th style={{ textAlign: "right", fontWeight: 500 }}>Change</th></tr></thead>
-        <tbody>
-          {Object.keys(labels).map((k) => (
-            <tr key={k} style={{ borderTop: "1px solid var(--line)" }}>
-              <td style={{ padding: "8px 0" }}>{labels[k]}<div className="badge" style={{ margin: 0, fontSize: 12 }}>{help[k]}</div></td>
-              <td style={{ textAlign: "right", fontWeight: 600 }}>{(current[k] ?? 0).toLocaleString()}</td>
-              <td style={{ textAlign: "right", color: "var(--dim)" }}>{(previous[k] ?? 0).toLocaleString()}</td>
-              <td style={{ textAlign: "right" }}>{change(current[k] ?? 0, previous[k] ?? 0)}</td>
-            </tr>
-          ))}
-        </tbody>
-      </table>
+      <div className="platform-metrics">
+        {Object.keys(labels).map((k) => {
+          const now = values[k] ?? 0;
+          return (
+            <div key={k} className="platform-metric" title={help[k]}>
+              <strong className="platform-label">{labels[k]}</strong>
+              <span className="platform-value">{now.toLocaleString()} <Change now={now} before={before ? before[k] ?? 0 : null} /></span>
+            </div>
+          );
+        })}
+      </div>
     </section>
+  );
+}
+
+// The social cards' earlier-week figures for the same profile, if there were any.
+function previousFor(previous: VistaProfile[], profileId: number): Record<string, number> | null {
+  const hit = previous.find((x) => x.profileId === profileId);
+  return hit ? (hit as unknown as Record<string, number>) : null;
+}
+
+// The YouTube report from Google: last 28 days now against the 28 days before, as a card in the YouTube section.
+// The Google YouTube figures, last 28 days against the 28 days before.
+function YouTubeCard({ name, current, previous }: { name: string; current: Record<string, number>; previous: Record<string, number> }) {
+  return (
+    <PlatformCard
+      icon={/* eslint-disable-next-line @next/next/no-img-element */ <img src="/brand/youtube.png" alt="" width={36} height={36} style={{ width: 36, height: 36, flex: "none", objectFit: "contain" }} />}
+      title={name} sub="Last 28 days" labels={YT_LABELS} help={YT_HELP} values={current} before={previous} />
   );
 }
 
@@ -60,7 +105,7 @@ function Table({ title, logo, name, current, previous, labels, help }: { title: 
 export default function ReportsView(p: ReportsProps) {
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
-  const [pick, setPick] = useState<{ ga4: string; youtube: string }>({ ga4: "", youtube: "" });
+  const [pick, setPick] = useState({ youtube: "" });
 
   async function connect() {
     setBusy(true); setErr(null);
@@ -71,7 +116,7 @@ export default function ReportsView(p: ReportsProps) {
   }
   async function save() {
     setBusy(true); setErr(null);
-    for (const provider of ["ga4", "youtube"] as Provider[]) {
+    for (const provider of ["youtube"] as Provider[]) {
       const id = pick[provider];
       if (!id) continue;
       const r = await fetch("/api/reports/target", { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ clientId: p.selected, provider, id }) });
@@ -86,10 +131,12 @@ export default function ReportsView(p: ReportsProps) {
     window.location.assign(`/reports?client=${encodeURIComponent(p.selected)}`);
   }
 
-  const needPick = p.connected && p.options && (!p.targets.ga4 || !p.targets.youtube);
-  const hasFigures = !!p.figures && (!!p.figures.ga4 || !!p.figures.youtube);
+  const needPick = p.connected && p.options && !p.targets.youtube;
+  const ytFigures = p.figures?.youtube ?? null;
   const reconnect = !p.connected || !!p.figures?.reconnect;
-  const notice = p.notice === "connected" ? "Connected. Choose which property and channel to show." : p.notice === "denied" ? "The Google sign-in was cancelled, so nothing was connected." : p.notice === "forbidden" ? "You don't have access to that client's reports." : p.notice === "error" ? (p.message ?? "The Google sign-in didn't finish. Please try again.") : null;
+  // When a YouTube channel is connected, its Google report is the YouTube figure; Vista YouTube profiles show only without one.
+  const ytProfiles = ytFigures ? [] : (p.vista.latest?.profiles.filter((x) => isYouTube(x.network)) ?? []);
+  const notice = p.notice === "denied" ? "The Google sign-in was cancelled, so nothing was connected." : p.notice === "forbidden" ? "You don't have access to that client's reports." : p.notice === "error" ? (p.message ?? "The Google sign-in didn't finish. Please try again.") : null;
 
   return (
     <div className="content"><div className="page">
@@ -108,7 +155,7 @@ export default function ReportsView(p: ReportsProps) {
       {!p.connected || reconnect ? (
         <section className="csec home-panel">
           <div className="csec-head"><h2 className="csec-name">{p.connected ? "Google needs to be connected again" : "Connect Google"}</h2></div>
-          <p className="badge" style={{ margin: "0 0 14px" }}>Sign in with the Google account that has access to this client&apos;s Google Analytics 4 property and YouTube channel. We only ask to read figures, never to change anything.</p>
+          <p className="badge" style={{ margin: "0 0 14px" }}>Sign in with the Google account that has access to this client&apos;s YouTube channel. We only ask to read figures, never to change anything.</p>
           <button className="primary" disabled={busy || !p.configured} onClick={connect}>{busy ? "Opening Google…" : "Connect Google account"}</button>
         </section>
       ) : null}
@@ -118,14 +165,6 @@ export default function ReportsView(p: ReportsProps) {
           <div className="csec-head"><h2 className="csec-name">Choose what to show</h2></div>
           {p.options.error && <p className="err" style={{ marginBottom: 12 }}>{p.options.error}</p>}
           <div style={{ display: "grid", gap: 12, maxWidth: 560 }}>
-            {!p.targets.ga4 && (
-              <label className="field"><span>Google Analytics 4 property</span>
-                <select value={pick.ga4} onChange={(e) => setPick({ ...pick, ga4: e.target.value })}>
-                  <option value="">{p.options.ga4.length ? "Choose a property" : "No properties found on this account"}</option>
-                  {p.options.ga4.map((o) => <option key={o.id} value={o.id}>{o.name}</option>)}
-                </select>
-              </label>
-            )}
             {!p.targets.youtube && (
               <label className="field"><span>YouTube channel</span>
                 <select value={pick.youtube} onChange={(e) => setPick({ ...pick, youtube: e.target.value })}>
@@ -134,7 +173,7 @@ export default function ReportsView(p: ReportsProps) {
                 </select>
               </label>
             )}
-            <div><button className="primary" disabled={busy || (!pick.ga4 && !pick.youtube)} onClick={save}>{busy ? "Saving…" : "Save choices"}</button></div>
+            <div><button className="primary" disabled={busy || !pick.youtube} onClick={save}>{busy ? "Saving…" : "Save choices"}</button></div>
           </div>
         </section>
       )}
@@ -143,28 +182,39 @@ export default function ReportsView(p: ReportsProps) {
 
       {p.figures?.errors.map((e, i) => <p key={i} className="err" role="alert" style={{ marginBottom: 12 }}>{e}</p>)}
 
-      {hasFigures && p.figures && (
-        <>
+      {(ytFigures || ytProfiles.length > 0) && (
+        <section className="csec" style={{ marginBottom: 26 }}>
+          <div className="csec-head"><h2 className="csec-name">YouTube</h2>{ytFigures && <span className="badge">{ytFigures.name}</span>}</div>
           <div className="report-grid">
-          {p.figures.ga4 && <Table title="Google Analytics" logo="/brand/google-analytics.png" name={p.figures.ga4.name} current={p.figures.ga4.current} previous={p.figures.ga4.previous} labels={GA_LABELS} help={GA_HELP} />}
-          {p.figures.youtube && <Table title="YouTube" logo="/brand/youtube.png" name={p.figures.youtube.name} current={p.figures.youtube.current} previous={p.figures.youtube.previous} labels={YT_LABELS} help={YT_HELP} />}
+            {ytProfiles.map((x) => <PlatformCard key={`vista-${x.profileId}`} icon={networkIcon(x.network)} title={networkName(x.network)} sub={handleOf(x)} labels={VISTA_LABELS} help={VISTA_HELP} values={x as unknown as Record<string, number>} before={previousFor(p.vista.previousProfiles, x.profileId)} />)}
+            {ytFigures && <YouTubeCard name={ytFigures.name} current={ytFigures.current} previous={ytFigures.previous} />}
           </div>
-          <p className="badge" style={{ margin: "0 0 12px" }}>Updated {new Date(p.figures.fetchedAt).toLocaleString()}. Figures refresh about every six hours.</p>
-          <button className="linkbtn" disabled={busy} onClick={disconnect}>Disconnect Google account</button>
-        </>
+          {ytFigures && p.figures && (
+            <>
+              <p className="badge" style={{ margin: "12px 0 12px" }}>Updated {new Date(p.figures.fetchedAt).toLocaleString()}. Figures refresh about every six hours.</p>
+              <button className="linkbtn" disabled={busy} onClick={disconnect}>Disconnect Google account</button>
+            </>
+          )}
+        </section>
       )}
 
-      {p.connected && !needPick && !hasFigures && !p.figures?.errors.length && (
+      {p.connected && !needPick && !ytFigures && !p.figures?.errors.length && (
         <p className="badge">Figures will show up here shortly.</p>
       )}
     </div></div>
   );
 }
 
-// Vista Social: the latest weekly snapshot for this client, with the change on the week before. Owners also set which Vista profiles belong here.
+// Vista Social: the latest weekly snapshot for this client's social accounts (YouTube is shown in its own section), with owner controls for the profile IDs and sample figures.
 function VistaPanel({ data, clientId }: { data: VistaData; clientId: string }) {
   const [ids, setIds] = useState(data.mapped.join(", "));
   const [status, setStatus] = useState<string | null>(null);
+  const [sampleBusy, setSampleBusy] = useState(false);
+  async function toggleSample() {
+    setSampleBusy(true);
+    await fetch("/api/reports/sample", { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ clientId, on: !data.sample }) });
+    window.location.reload();
+  }
   async function save() {
     setStatus(null);
     const profileIds = ids.split(/[\s,]+/).filter(Boolean).map(Number);
@@ -173,52 +223,30 @@ function VistaPanel({ data, clientId }: { data: VistaData; clientId: string }) {
     setStatus(r.ok ? "Saved. The next weekly import will use these profiles." : d.error ?? "Couldn't save those profile IDs.");
   }
   const L = data.latest;
-  const NET: Record<string, string> = { facebook: "Facebook", instagram: "Instagram", tiktok: "TikTok", youtube: "YouTube", linkedin: "LinkedIn", x: "X", threads: "Threads", pinterest: "Pinterest", snapchat: "Snapchat" };
-  const LOGO: Record<string, string> = { facebook: "/brand/facebook.png", instagram: "/brand/instagram.png", tiktok: "/brand/tiktok.png", youtube: "/brand/youtube.png" };
-  const ABBR: Record<string, string> = { facebook: "f", instagram: "IG", tiktok: "TT", youtube: "YT", linkedin: "in", x: "X", threads: "@", pinterest: "P", snapchat: "S" };
-  const label = (n: string) => NET[n.toLowerCase()] ?? (n ? n[0].toUpperCase() + n.slice(1) : "Other");
-  const badge = (n: string) => LOGO[n.toLowerCase()] ? (
-    /* eslint-disable-next-line @next/next/no-img-element */
-    <img src={LOGO[n.toLowerCase()]} alt="" width={32} height={32} style={{ width: 32, height: 32, flex: "none", objectFit: "contain" }} />
-  ) : (
-    <span aria-hidden style={{ width: 40, height: 40, borderRadius: 20, background: "var(--panel-3)", display: "inline-flex", alignItems: "center", justifyContent: "center", fontWeight: 650, fontSize: 13, flex: "none" }}>{ABBR[n.toLowerCase()] ?? (n[0] ?? "?").toUpperCase()}</span>
-  );
-  // one card of metric rows: a platform, or the total across all of them
-  const metricCard = (key: string, title: string, sub: string | null, values: Record<string, number>, icon: React.ReactNode) => (
-    <section key={key} className="csec home-panel" style={{ margin: 0 }}>
-      <div style={{ display: "flex", alignItems: "center", gap: 12, marginBottom: 8 }}>
-        {icon}
-        <div style={{ minWidth: 0 }}>
-          <div style={{ fontSize: 16, fontWeight: 650, lineHeight: 1.2 }}>{title}</div>
-          {sub && <div className="badge" style={{ margin: "2px 0 0", fontSize: 12, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{sub}</div>}
-        </div>
-      </div>
-      <div className="badge" style={{ margin: "10px 0 2px", fontSize: 12 }}>This week</div>
-      {Object.keys(VISTA_LABELS).map((k) => (
-        <div key={k} style={{ display: "flex", justifyContent: "space-between", padding: "9px 0", borderTop: "1px solid var(--line)", fontSize: 14 }}>
-          <span>{VISTA_LABELS[k]}<span className="badge" style={{ display: "block", fontSize: 12 }}>{VISTA_HELP[k]}</span></span><strong style={{ fontWeight: 600 }}>{(values[k] ?? 0).toLocaleString()}</strong>
-        </div>
-      ))}
-    </section>
-  );
+  const social = L ? L.profiles.filter((x) => !isYouTube(x.network)) : [];
+  const previousSocial = data.previousProfiles.filter((x) => !isYouTube(x.network));
   return (
     <section className="csec" style={{ marginBottom: 26 }}>
-      <div className="csec-head"><h2 className="csec-name">Social Media</h2>{L && <span className="badge">Week of {L.weekStart} to {L.weekEnd}</span>}</div>
-      {L ? (
+      <div className="csec-head"><h2 className="csec-name">Social Media</h2>{data.sample && <span className="status-pill s-in_review">Sample figures</span>}{L && <span className="badge">Week of {L.weekStart} to {L.weekEnd}</span>}</div>
+      {L && social.length > 0 ? (
         <>
           <div className="report-grid">
-            {L.profiles.map((p) => metricCard(String(p.profileId), label(p.network), p.username ? `@${p.username}` : p.name.replace(/\s*\([^)]*\)\s*$/, ""), p as unknown as Record<string, number>, badge(p.network)))}
-            {L.profiles.length > 1 && metricCard("all", "All platforms", `${L.profiles.length} accounts`, L.totals, <span aria-hidden style={{ width: 32, height: 32, borderRadius: 16, background: "var(--accent)", color: "var(--on-accent)", display: "inline-flex", alignItems: "center", justifyContent: "center", fontWeight: 650, fontSize: 13, flex: "none" }}>All</span>)}
+            {social.map((x) => <PlatformCard key={String(x.profileId)} icon={networkIcon(x.network)} title={networkName(x.network)} sub={handleOf(x)} labels={VISTA_LABELS} help={VISTA_HELP} values={x as unknown as Record<string, number>} before={previousFor(data.previousProfiles, x.profileId)} />)}
+            {social.length > 1 && <PlatformCard key="all" icon={<span aria-hidden style={{ width: 36, height: 36, borderRadius: 18, background: "var(--accent)", color: "var(--on-accent)", display: "inline-flex", alignItems: "center", justifyContent: "center", fontWeight: 650, fontSize: 13, flex: "none" }}>All</span>} title="All platforms" sub={`${social.length} accounts`} labels={VISTA_LABELS} help={VISTA_HELP} values={sumOf(social)} before={data.previousProfiles.length ? sumOf(previousSocial) : null} />}
           </div>
           <p className="badge" style={{ margin: "12px 0 0" }}>Taken {new Date(L.takenAt).toLocaleString()}.</p>
         </>
-      ) : <p className="badge" style={{ margin: 0 }}>No weekly Vista figures yet. They appear here after the first weekly import.</p>}
+      ) : <p className="badge" style={{ margin: 0 }}>{L ? "No social accounts in this week's Vista figures." : "No weekly Vista figures yet. They appear here after the first weekly import."}</p>}
       {data.isOwner && (
         <div style={{ marginTop: 16, display: "grid", gap: 8, maxWidth: 560 }}>
           <label className="field"><span>Vista profile IDs for this client (comma separated)</span>
             <input value={ids} onChange={(e) => setIds(e.target.value)} placeholder="e.g. 842233, 842234" />
           </label>
           <div><button className="primary" onClick={save}>Save profile IDs</button>{status && <span className="badge" style={{ marginLeft: 12 }} role="status">{status}</span>}</div>
+          <div style={{ borderTop: "1px solid var(--line)", paddingTop: 12 }}>
+            <button disabled={sampleBusy} onClick={toggleSample}>{data.sample ? "Stop showing sample figures" : "Show sample figures for demos"}</button>
+            <p className="badge" style={{ margin: "6px 0 0" }}>Sample figures are made up. Use them to show the team what the page will look like. Turning them off shows the real figures again.</p>
+          </div>
         </div>
       )}
     </section>

@@ -11,7 +11,7 @@ export type ReviewProject = { id: string; name: string; files: number; updated: 
 export type Switch = { id: string; name: string; logoUrl: string | null };
 export type Need = { text: string; href: string; assetId?: string };
 export type ReportSection = { items: { label: string; now: number; before: number }[]; note: string | null; period?: string };
-export type HomeReports = { href: string; ga: ReportSection; yt: ReportSection; social: ReportSection };
+export type HomeReports = { href: string; yt: ReportSection; social: ReportSection };
 const pct = (now: number, before: number) => (before ? `${Math.round(((now - before) / before) * 100) > 0 ? "+" : ""}${Math.round(((now - before) / before) * 100)}%` : now ? "new" : "");
 
 const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
@@ -197,7 +197,7 @@ export default function ClientHome(p: HomeProps) {
   );
 }
 
-// The right-hand column: Socials, YouTube and Google Analytics. Each shows its figures, or the reason they aren't showing yet.
+// The right-hand column: Socials and YouTube. Each shows its figures, or the reason they aren't showing yet.
 function SideReports({ reports }: { reports: HomeReports }) {
   const section = (head: React.ReactNode, sec: ReportSection) => {
     const period = sec.period ?? "last 28 days";
@@ -223,7 +223,6 @@ function SideReports({ reports }: { reports: HomeReports }) {
     <>
       {section(<h2 className="csec-name">Social media</h2>, reports.social)}
       {section(/* eslint-disable-next-line @next/next/no-img-element */ <img src="/brand/youtube.png" alt="YouTube" style={{ height: 20, width: 20 }} />, reports.yt)}
-      {section(/* eslint-disable-next-line @next/next/no-img-element */ <img src="/brand/google-analytics.png" alt="Google Analytics" style={{ height: 20, width: "auto" }} />, reports.ga)}
     </>
   );
 }

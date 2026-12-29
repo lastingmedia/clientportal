@@ -183,7 +183,7 @@ function open() {
   }
   if (!has("comments", "shape")) { db.exec("ALTER TABLE comments ADD COLUMN shape TEXT"); db.exec("ALTER TABLE comments ADD COLUMN path TEXT"); }
   if (!has("comments", "edited_at")) db.exec("ALTER TABLE comments ADD COLUMN edited_at INTEGER");
-  // Reports: each client signs in with their own Google account. One grant (tokens, never returned) covers their GA4 and YouTube;
+  // Reports: each client signs in with their own Google account. One grant (tokens, never returned) covers their YouTube;
   // the targets are the property and channel they chose; the cache keeps the last figures for a few hours.
   db.exec(`CREATE TABLE IF NOT EXISTS report_grants (client_id TEXT PRIMARY KEY REFERENCES clients(id) ON DELETE CASCADE, tokens TEXT NOT NULL, connected_at INTEGER NOT NULL)`);
   db.exec(`CREATE TABLE IF NOT EXISTS report_targets (client_id TEXT NOT NULL REFERENCES clients(id) ON DELETE CASCADE, provider TEXT NOT NULL, target_id TEXT NOT NULL, target_name TEXT NOT NULL, PRIMARY KEY (client_id, provider))`);

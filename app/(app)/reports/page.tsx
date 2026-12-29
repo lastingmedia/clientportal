@@ -4,7 +4,7 @@ import ReportsView from "@/components/reports-view";
 import { currentUser } from "@/lib/auth";
 import { reportClients } from "@/lib/reports/access";
 import { figures, isConnected, listOptions, reportsConfigured, targetsFor } from "@/lib/reports/google";
-import { mappedProfiles, snapshotsFor, totalsOf } from "@/lib/reports/vista";
+import { isSampleClient, mappedProfiles, snapshotsFor, totalsOf } from "@/lib/reports/vista";
 
 export const dynamic = "force-dynamic";
 const one = (v: string | string[] | undefined) => (typeof v === "string" ? v : undefined);
@@ -20,14 +20,14 @@ export default async function ReportsPage({ searchParams }: { searchParams: Prom
   const selected = clients.find((c) => c.id === one(sp.client)) ?? clients[0];
   const connected = isConnected(selected.id);
   const targets = targetsFor(selected.id);
-  const chosen = !!targets.ga4 || !!targets.youtube;
-  const options = connected && (!targets.ga4 || !targets.youtube) ? await listOptions(selected.id) : null;
+  const chosen = !!targets.youtube;
+  const options = connected && !targets.youtube ? await listOptions(selected.id) : null;
   const data = connected && chosen ? await figures(selected.id) : null;
   const snaps = snapshotsFor(selected.id, 2);
   const vista = {
-    mapped: mappedProfiles(selected.id), isOwner: user.owner,
+    mapped: mappedProfiles(selected.id), isOwner: user.owner, sample: isSampleClient(selected.id),
     latest: snaps[0] ? { weekStart: snaps[0].weekStart, weekEnd: snaps[0].weekEnd, takenAt: snaps[0].takenAt, profiles: snaps[0].profiles, totals: totalsOf(snaps[0].profiles) } : null,
-    previous: snaps[1] ? totalsOf(snaps[1].profiles) : null,
+    previousProfiles: snaps[1]?.profiles ?? [],
   };
   return (
     <>

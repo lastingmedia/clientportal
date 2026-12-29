@@ -615,9 +615,20 @@ button.rail-btn svg { flex: none; }
 .stat-tile { background: var(--panel-2); border-radius: 12px; padding: 14px 16px; }
 @media (max-width: 1000px) { .home-grid { grid-template-columns: minmax(0, 1fr); } }
 
-/* Reports page: one card per platform and per Google source, in a responsive grid */
-.report-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 18px; margin-bottom: 18px; }
+/* Reports page: one card per platform and per Google source, each a full-width row */
+.report-grid { display: grid; grid-template-columns: minmax(0, 1fr); gap: 18px; margin-bottom: 18px; }
 .report-grid > .csec { margin: 0; }
+/* Platform card, as in the mockup: header with icon and name, then one row of metrics */
+.csec.home-panel.platform-card { padding: 18px 22px; max-width: none; width: 100%; box-sizing: border-box; }
+.platform-head { display: flex; align-items: center; gap: 12px; margin-bottom: 16px; }
+/* Metrics run across the full width of the card, one column each, and never wrap */
+.platform-metrics { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 20px; width: 100%; overflow-x: auto; }
+.platform-metric { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+.platform-label { font-size: 15px; font-weight: 600; line-height: 1.25; white-space: nowrap; }
+.platform-value { font-size: 18px; color: var(--dim); white-space: nowrap; }
+.chg { font-size: 13px; font-weight: 600; margin-left: 6px; }
+.chg-up { color: #2e7d32; }
+.chg-down { color: #c62828; }
 
 /* Pages with the logo in the top bar but a title on the left: the title starts after the logo */
 .topbar.has-brand .crumbs { margin-left: 190px; }

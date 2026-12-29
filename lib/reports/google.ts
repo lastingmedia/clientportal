@@ -4,13 +4,12 @@ import { baseUrl } from "../notify";
 import { log } from "../log";
 
 // Per-client Google connections for the Reports section. Each client signs in with their own Google account, which gives read-only
-// access to their Google Analytics 4 property and their YouTube channel. Tokens live in the database and are never returned by any endpoint.
+// access to their YouTube channel. Tokens live in the database and are never returned by any endpoint.
 // Uses the same Google OAuth client as the studio calendar (GOOGLE_CLIENT_ID / GOOGLE_CLIENT_SECRET), with its own redirect address.
 
 const cid = () => (process.env.GOOGLE_CLIENT_ID ?? "").replace(/\s+/g, "");
 const csecret = () => (process.env.GOOGLE_CLIENT_SECRET ?? "").replace(/\s+/g, "");
 export const SCOPES = [
-  "https://www.googleapis.com/auth/analytics.readonly",
   "https://www.googleapis.com/auth/yt-analytics.readonly",
   "https://www.googleapis.com/auth/youtube.readonly",
 ];
@@ -18,12 +17,11 @@ export const reportsConfigured = () => cid() !== "" && csecret() !== "";
 export const reportsRedirectUri = () => `${baseUrl() ?? ""}/api/reports/google/callback`;
 const STATE_TTL_MS = 10 * 60_000, CACHE_TTL_MS = 6 * 3600_000, REFRESH_BUFFER_MS = 60_000;
 
-export type Provider = "ga4" | "youtube";
-export const PROVIDERS: Provider[] = ["ga4", "youtube"];
+export type Provider = "youtube";
+export const PROVIDERS: Provider[] = ["youtube"];
 export type Tokens = { access_token: string; refresh_token: string; expires_at: number };
 export type Period = Record<string, number>;
 export type Figures = {
-  ga4: { name: string; current: Period; previous: Period } | null;
   youtube: { name: string; current: Period; previous: Period } | null;
   fetchedAt: number;
   errors: string[];
@@ -93,16 +91,13 @@ async function google(clientId: string, url: string, init: { method?: string; bo
   return { ok: true, data };
 }
 
-// ---- the choices: which GA4 property and which YouTube channel ----------------------------------------------------------
+// ---- the choices: which YouTube channel ----------------------------------------------------------------------------------
 export type Option = { id: string; name: string };
-export async function listOptions(clientId: string): Promise<{ ga4: Option[]; youtube: Option[]; error: string | null }> {
-  const out: { ga4: Option[]; youtube: Option[]; error: string | null } = { ga4: [], youtube: [], error: null };
-  const ga = await google(clientId, "https://analyticsadmin.googleapis.com/v1beta/accountSummaries?pageSize=200");
-  if (ga.ok) for (const a of ga.data.accountSummaries ?? []) for (const p of a.propertySummaries ?? []) out.ga4.push({ id: String(p.property), name: `${p.displayName ?? p.property} (${a.displayName ?? "account"})` });
-  else out.error = ga.error;
+export async function listOptions(clientId: string): Promise<{ youtube: Option[]; error: string | null }> {
+  const out: { youtube: Option[]; error: string | null } = { youtube: [], error: null };
   const yt = await google(clientId, "https://www.googleapis.com/youtube/v3/channels?part=snippet&mine=true&maxResults=50");
   if (yt.ok) for (const c of yt.data.items ?? []) out.youtube.push({ id: String(c.id), name: String(c.snippet?.title ?? c.id) });
-  else out.error = out.error ?? yt.error;
+  else out.error = yt.error;
   return out;
 }
 
@@ -113,7 +108,7 @@ export function setTarget(clientId: string, provider: Provider, id: string, name
 export const targetsFor = (clientId: string): Record<Provider, Option | null> => {
   const rows = db.prepare("SELECT provider, target_id AS id, target_name AS name FROM report_targets WHERE client_id = ?").all(clientId) as { provider: Provider; id: string; name: string }[];
   const pick = (p: Provider) => rows.find((r) => r.provider === p) ?? null;
-  return { ga4: pick("ga4") ? { id: pick("ga4")!.id, name: pick("ga4")!.name } : null, youtube: pick("youtube") ? { id: pick("youtube")!.id, name: pick("youtube")!.name } : null };
+  return { youtube: pick("youtube") ? { id: pick("youtube")!.id, name: pick("youtube")!.name } : null };
 };
 
 export function disconnect(clientId: string) {
@@ -124,15 +119,8 @@ export function disconnect(clientId: string) {
 
 // ---- the figures --------------------------------------------------------------------------------------------------------
 const iso = (daysAgo: number) => new Date(Date.now() - daysAgo * 86400_000).toISOString().slice(0, 10);
-const GA_METRICS = [["users", "activeUsers"], ["sessions", "sessions"], ["views", "screenPageViews"], ["engaged", "engagedSessions"]] as const;
 const YT_METRICS = ["views", "estimatedMinutesWatched", "subscribersGained", "likes"] as const;
 
-async function ga4Period(clientId: string, property: string, start: string, end: string): Promise<{ ok: true; data: Period } | { ok: false; error: string; revoked: boolean }> {
-  const r = await google(clientId, `https://analyticsdata.googleapis.com/v1beta/${property}:runReport`, { method: "POST", body: { dateRanges: [{ startDate: start, endDate: end }], metrics: GA_METRICS.map(([, m]) => ({ name: m })) } });
-  if (!r.ok) return r;
-  const vals = r.data.rows?.[0]?.metricValues ?? [];
-  return { ok: true, data: Object.fromEntries(GA_METRICS.map(([k], i) => [k, Number(vals[i]?.value ?? 0)])) };
-}
 async function ytPeriod(clientId: string, channel: string, start: string, end: string): Promise<{ ok: true; data: Period } | { ok: false; error: string; revoked: boolean }> {
   const q = new URLSearchParams({ ids: `channel==${channel}`, startDate: start, endDate: end, metrics: YT_METRICS.join(",") });
   const r = await google(clientId, `https://youtubeanalytics.googleapis.com/v2/reports?${q}`);
@@ -147,19 +135,14 @@ export async function figures(clientId: string, opts: { fresh?: boolean } = {}):
   const cached = db.prepare("SELECT payload, fetched_at FROM report_cache WHERE client_id = ?").get(clientId) as { payload: string; fetched_at: number } | undefined;
   if (cached && !opts.fresh && Date.now() - cached.fetched_at < CACHE_TTL_MS) return JSON.parse(cached.payload) as Figures;
   const t = targetsFor(clientId);
-  const out: Figures = { ga4: null, youtube: null, fetchedAt: Date.now(), errors: [], reconnect: false };
+  const out: Figures = { youtube: null, fetchedAt: Date.now(), errors: [], reconnect: false };
   const cur = [iso(28), iso(1)], prev = [iso(56), iso(29)];
-  if (t.ga4) {
-    const [a, b] = await Promise.all([ga4Period(clientId, t.ga4.id, cur[0], cur[1]), ga4Period(clientId, t.ga4.id, prev[0], prev[1])]);
-    if (a.ok && b.ok) out.ga4 = { name: t.ga4.name, current: a.data, previous: b.data };
-    else { const bad = (a.ok ? b : a) as { ok: false; error: string; revoked: boolean }; out.errors.push(`Google Analytics: ${bad.error}`); out.reconnect ||= bad.revoked; }
-  }
   if (t.youtube) {
     const [a, b] = await Promise.all([ytPeriod(clientId, t.youtube.id, cur[0], cur[1]), ytPeriod(clientId, t.youtube.id, prev[0], prev[1])]);
     if (a.ok && b.ok) out.youtube = { name: t.youtube.name, current: a.data, previous: b.data };
     else { const bad = (a.ok ? b : a) as { ok: false; error: string; revoked: boolean }; out.errors.push(`YouTube: ${bad.error}`); out.reconnect ||= bad.revoked; }
   }
   if (out.errors.length) log.error("report figures incomplete", { clientId, errors: out.errors });
-  if (out.ga4 || out.youtube) db.prepare("INSERT INTO report_cache (client_id, payload, fetched_at) VALUES (?, ?, ?) ON CONFLICT(client_id) DO UPDATE SET payload = excluded.payload, fetched_at = excluded.fetched_at").run(clientId, JSON.stringify(out), out.fetchedAt);
+  if (out.youtube) db.prepare("INSERT INTO report_cache (client_id, payload, fetched_at) VALUES (?, ?, ?) ON CONFLICT(client_id) DO UPDATE SET payload = excluded.payload, fetched_at = excluded.fetched_at").run(clientId, JSON.stringify(out), out.fetchedAt);
   return out;
 }

@@ -1,5 +1,6 @@
 import crypto from "node:crypto";
 import { db } from "../db";
+import { getSetting, setSetting } from "../settings";
 
 // Vista Social figures, one snapshot per client per week. The weekly import (run from outside the portal, with the MCP) pushes the figures
 // in; the portal checks that each Vista profile belongs to the client it is filed under, then keeps them. Nothing here calls Vista.
@@ -77,7 +78,50 @@ export function importWeek(input: ImportInput): { ok: true; saved: { clientId: s
 }
 
 // ---- reading ----------------------------------------------------------------------------------------------------------------
+// ---- sample figures, for showing the portal to people ------------------------------------------------------------------
+// A client can be switched to sample figures. They are generated here, never written to the database, and only the team can switch them.
+const SAMPLE_KEY = "reports_sample_clients";
+export const sampleClientIds = (): string[] => {
+  try { const v = JSON.parse(getSetting(SAMPLE_KEY) ?? "[]"); return Array.isArray(v) ? v.filter((x): x is string => typeof x === "string") : []; } catch { return []; }
+};
+export const isSampleClient = (clientId: string) => sampleClientIds().includes(clientId);
+export function setSampleClient(clientId: string, on: boolean) {
+  const set = new Set(sampleClientIds());
+  if (on) set.add(clientId); else set.delete(clientId);
+  setSetting(SAMPLE_KEY, JSON.stringify([...set]));
+}
+// The last two full weeks (Monday to Sunday), newest first, with made-up figures for four networks.
+// The earlier week is set a fixed amount above or below each figure, so the sample shows both rises and falls.
+function sampleSnapshots(): Snapshot[] {
+  const now = new Date();
+  const dow = (now.getUTCDay() + 6) % 7; // Monday = 0
+  const iso = (d: Date) => d.toISOString().slice(0, 10);
+  const weekOf = (back: number) => {
+    const mon = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate() - dow - 7 * back));
+    return { mon, sun: new Date(mon.getTime() + 6 * 86400_000) };
+  };
+  const nets = ["Instagram", "Facebook", "TikTok", "LinkedIn"];
+  const base = nets.map((network, i) => {
+    const k = i + 1;
+    return { profileId: -k, name: `Sample ${network} account`, network, username: `sample_${network.toLowerCase()}`,
+      followers: 4200 * k, reach: 6400 * k, impressions: 9100 * k, engagement: 780 * k, views: 3100 * k, profile_views: 540 * k, comments: 96 * k } as VistaProfile;
+  });
+  // Between -20% and +25%, varying by profile and metric; the same for every run.
+  const shift = (k: number, m: number) => [-18, 9, -6, 22, -12, 15, -20, 4, 25, -9, 12, -3, 18, -15][(k * 3 + m * 5) % 14] / 100;
+  const previous = base.map((p, i) => {
+    const q = { ...p } as Record<string, unknown>;
+    VISTA_METRICS.forEach((m, j) => { q[m] = Math.round((p[m] as number) / (1 + shift(i + 1, j))); });
+    return q as unknown as VistaProfile;
+  });
+  const w1 = weekOf(0), w2 = weekOf(1);
+  return [
+    { id: -1, weekStart: iso(w1.mon), weekEnd: iso(w1.sun), takenAt: Date.now(), profiles: base },
+    { id: -2, weekStart: iso(w2.mon), weekEnd: iso(w2.sun), takenAt: Date.now() - 7 * 86400_000, profiles: previous },
+  ];
+}
+
 export function snapshotsFor(clientId: string, n = 2): Snapshot[] {
+  if (isSampleClient(clientId)) return sampleSnapshots().slice(0, n);
   return (db.prepare("SELECT id, week_start AS weekStart, week_end AS weekEnd, taken_at AS takenAt, profiles FROM vista_snapshots WHERE client_id = ? ORDER BY week_end DESC LIMIT ?").all(clientId, n) as
     { id: number; weekStart: string; weekEnd: string; takenAt: number; profiles: string }[]).map((r) => ({ ...r, profiles: JSON.parse(r.profiles) as VistaProfile[] }));
 }
