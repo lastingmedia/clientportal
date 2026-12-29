@@ -71,7 +71,9 @@ export function bookingConfirmed(id: number, newAccountLink?: string | null, res
     `Total: ${money}`, "",
     `[Add to your calendar](${base}/api/booking/${b.manage_token}/ics)`,
     `Free changes until ${cutoffHours()} hours before your session: [change or cancel this booking](${base}/booking/${b.manage_token})`, ""];
-  if (newAccountLink) lines.push(`We set up an account for you so you can see your bookings. [Set your password](${newAccountLink}) (the link works once and expires in 7 days).`);
+  // online bookings invite the guest to their own account in the portal (to manage bookings and more); the team's bookings just link to the bookings page
+  if (b.booking_type === "public" && newAccountLink) lines.push(`Want to manage your bookings and more? Set up your own account in our portal: [Set your password](${newAccountLink}) (the link works once and expires in 7 days).`);
+  else if (b.booking_type === "public") lines.push(`Want to manage your bookings and more? Set up your own account in our portal: [Sign in](${base}/login) with this email address.`);
   else lines.push(`[See all your bookings](${base}/bookings)`);
   lines.push(...signoff());
   void safe("confirmation", toCustomer(b.client_email, `Your session is booked: ${roomName(b)}, ${shortWhen(b.start_at)}`, lines.join("\n"), { attachments: calendarFile(b.manage_token) }));

@@ -313,6 +313,7 @@ export default function BookingFlow() {
         <div style={card} role="status">
           <h2 style={{ marginTop: 0 }}>{f.clientName.trim() ? `You're booked, ${f.clientName.trim().split(/\s+/)[0]}!` : "You're booked!"}</h2>
           <p className="badge" style={{ marginTop: 0 }}>A confirmation is on its way to {f.clientEmail}.</p>
+          <p style={{ margin: "0 0 18px" }}>Want to manage your bookings and more? Set up your own account in our portal. Check your email for the link to set your password, or sign in with this email address if you already have an account.</p>
           <div style={{ display: "flex", gap: 10, flexWrap: "wrap", margin: "0 0 18px" }}>
             <a className="btn-like" href={`/booking/${pay?.token}`}>Reschedule or cancel</a>
             <a className="btn-like" href="/">Go to your dashboard</a>
