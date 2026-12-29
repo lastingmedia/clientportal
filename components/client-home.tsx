@@ -40,7 +40,7 @@ export default function ClientHome(p: HomeProps) {
   const rowStyle = { display: "block", padding: "12px 14px", textDecoration: "none", color: "inherit" } as const;
   const bookingsPanel = (
         <section className="csec home-panel">
-          <div className="csec-head"><h2 className="csec-name">Your studio bookings</h2><span className="spacer" /><Link href="/bookings" className="btn-like">View all</Link><Link href="/book" className="btn-like primary">Book a session</Link></div>
+          <div className="csec-head"><h2 className="csec-name">Upcoming sessions</h2><span className="spacer" /><Link href="/bookings" className="btn-like">View all</Link><Link href="/book" className="btn-like primary">Book a session</Link></div>
           {next ? (
             <div className="vrow" style={{ display: "block", maxWidth: 820 }}>
               <div style={{ display: "flex", gap: 10, alignItems: "center", flexWrap: "wrap" }}>

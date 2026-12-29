@@ -148,7 +148,7 @@ export default async function Dashboard({ searchParams }: { searchParams: Promis
     return (
       <TeamHome greeting={greeting()} firstName={(user.name ?? "").trim().split(/\s+/)[0] ?? ""} isAdmin={!!user.admin}
         todayLabel={new Intl.DateTimeFormat("en-US", { weekday: "long", month: "long", day: "numeric" }).format(new Date())}
-        sessions={d.sessions} attention={d.attention} awaiting={d.awaiting} />
+        sessions={d.sessions} upcoming={d.upcoming} attention={d.attention} awaiting={d.awaiting} />
     );
   }
   if (!hasService(user, "review") || (!user.owner && one(sp.view) !== "list")) return clientHome(user, one(sp.client));

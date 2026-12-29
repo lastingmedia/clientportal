@@ -1,17 +1,21 @@
 import Link from "next/link";
 import TopBar from "./topbar";
 import type { SessionRow } from "@/lib/studio/closeout";
+import type { UpcomingDay } from "@/lib/team-home";
 
 export type AttentionItem = { id: number; text: string; detail: string; startAt: string };
 
 const clock = (s: string) => { const h = Number(s.slice(11, 13)); return `${h % 12 || 12}:${s.slice(14, 16)} ${h < 12 ? "AM" : "PM"}`; };
 const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 const shortDay = (s: string) => `${MONTHS[Number(s.slice(5, 7)) - 1]} ${Number(s.slice(8, 10))}`;
+const WEEKDAYS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
+const longDay = (d: string) => { const [y, m, dd] = d.split("-").map(Number); return `${WEEKDAYS[new Date(Date.UTC(y, m - 1, dd)).getUTCDay()]}, ${MONTHS[m - 1]} ${dd}`; };
 const flagLabel = (f: string) => (f === "balance_unpaid" ? "Balance unpaid" : f === "charge_unpaid" ? "Charge unpaid" : "Awaiting payment");
 
 export type TeamHomeProps = {
   greeting: string; firstName: string; isAdmin: boolean; todayLabel: string;
   sessions: (SessionRow & { extraCents: number })[];
+  upcoming: UpcomingDay[];
   attention: AttentionItem[];
   awaiting: AttentionItem[];
 };
@@ -30,6 +34,7 @@ export default function TeamHome(p: TeamHomeProps) {
           <p className="badge" style={{ margin: "0 0 18px" }}>{p.todayLabel}</p>
 
           <div className="home-grid">
+          <div style={{ display: "grid", gap: 18, alignContent: "start" }}>
           <section className="csec home-panel" style={{ maxWidth: "none" }}>
             <div className="csec-head">
               <h2 className="csec-name">Today&apos;s sessions</h2><span className="spacer" />
@@ -47,6 +52,29 @@ export default function TeamHome(p: TeamHomeProps) {
               </div>
             ))}
           </section>
+
+          <section className="csec home-panel" style={{ maxWidth: "none" }}>
+            <div className="csec-head"><h2 className="csec-name">Upcoming sessions</h2><span className="spacer" /><span className="badge">Next 14 days</span></div>
+            {p.upcoming.length === 0 && <p className="badge" style={{ margin: 0 }}>No sessions booked in the next 14 days.</p>}
+            {p.upcoming.map((d) => (
+              <div key={d.date} style={{ padding: "10px 0", borderBottom: "1px solid var(--line-2)" }}>
+                <div style={{ display: "flex", gap: 12, alignItems: "baseline", flexWrap: "wrap" }}>
+                  <strong style={{ minWidth: 170 }}>{longDay(d.date)}</strong>
+                </div>
+                {d.sessions.map((s) => (
+                  <div key={s.id}>
+                    {rowLink(link(s.id), <>
+                      <span style={{ minWidth: 170 }}>{clock(s.startAt)} to {clock(s.endAt)}</span>
+                      <span style={{ flex: 1 }}>{s.clientName}{s.showTitle ? <span className="badge">, {s.showTitle}</span> : null}</span>
+                      <span className="badge">{s.roomName}</span>
+                      {s.paymentFlag && <span className="status-pill s-in_review">{flagLabel(s.paymentFlag)}</span>}
+                    </>)}
+                  </div>
+                ))}
+              </div>
+            ))}
+          </section>
+          </div>
 
           <section className="csec home-panel" style={{ maxWidth: "none" }}>
             <div className="csec-head"><h2 className="csec-name">Needs attention</h2></div>
