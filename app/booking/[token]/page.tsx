@@ -15,7 +15,7 @@ export default async function BookingPage({ params }: { params: Promise<{ token:
     <main style={{ minHeight: "100vh", display: "flex", justifyContent: "center", padding: "32px 16px 80px" }}>
       <div style={{ width: "100%", maxWidth: 640 }}>
         {/* eslint-disable-next-line @next/next/no-img-element */}
-        <img src="/brand/lasting-media-sm.png" alt="Lasting Media" style={{ height: 28, marginBottom: 20 }} />
+        <img src="/brand/lasting-media-black.png" alt="Lasting Media" style={{ height: 28, marginBottom: 20 }} />
         <ManageBooking token={token} view={view} />
       </div>
     </main>
