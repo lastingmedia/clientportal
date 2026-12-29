@@ -17,13 +17,14 @@ export default function ManageBooking({ token, view, initial }: { token: string;
   const [next, setNext] = useState("");
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState<{ ok: boolean; text: string } | null>(null);
+  const [askCancel, setAskCancel] = useState(false); // the on-screen "are you sure" step before a cancel
   const api = `/api/booking/${token}`;
   const st = STATUS[view.status] ?? STATUS.confirmed;
   const card = { background: "var(--panel)", borderRadius: 12, padding: 18, marginBottom: 16 } as const;
   // opened from a booking row on a listing: Move or Cancel starts straight away
   useEffect(() => {
     if (initial === "move" && view.canReschedule) openPicker();
-    if (initial === "cancel" && view.status === "confirmed") cancel();
+    if (initial === "cancel" && view.status === "confirmed") setAskCancel(true);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
@@ -42,7 +43,7 @@ export default function ManageBooking({ token, view, initial }: { token: string;
     setMode("view"); setNotice({ ok: true, text: "Your booking has been rescheduled. We've emailed you the new time." }); router.refresh();
   }
   async function cancel() {
-    if (!confirm("Cancel this booking?")) return;
+    setAskCancel(false);
     setBusy(true); setNotice(null);
     const r = await fetch(`${api}/cancel`, { method: "POST", headers: { "Content-Type": "application/json" }, body: "{}" });
     const d = await r.json().catch(() => ({}));
@@ -116,8 +117,17 @@ export default function ManageBooking({ token, view, initial }: { token: string;
               <p className="badge" style={{ margin: "0 0 12px" }}>Free cancellation or rescheduling up to {view.cutoffHours} hours before your session.</p>
               <div style={{ display: "flex", gap: 10, flexWrap: "wrap" }}>
                 {view.canReschedule && <button className="primary" disabled={busy} onClick={openPicker}>Reschedule</button>}
-                <button className="danger" disabled={busy} onClick={cancel}>Cancel booking</button>
+                {!askCancel && <button className="danger" disabled={busy} onClick={() => setAskCancel(true)}>Cancel booking</button>}
               </div>
+              {askCancel && (
+                <div role="alertdialog" aria-label="Confirm cancellation" style={{ marginTop: 14, padding: 14, borderRadius: 10, border: "1px solid #b42318", background: "var(--panel)" }}>
+                  <p style={{ margin: "0 0 12px", fontWeight: 600 }}>Cancel this booking?</p>
+                  <div style={{ display: "flex", gap: 10, flexWrap: "wrap" }}>
+                    <button className="danger" disabled={busy} onClick={cancel}>Yes, cancel booking</button>
+                    <button disabled={busy} onClick={() => setAskCancel(false)}>Keep it</button>
+                  </div>
+                </div>
+              )}
             </div>
           )}
           {view.reason && <p className="badge">{view.reason}</p>}
