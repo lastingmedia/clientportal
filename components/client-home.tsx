@@ -85,6 +85,10 @@ export default function ClientHome(p: HomeProps) {
               {CONTACTS.map((c) => (
                 <p key={c.email} className="badge" style={{ margin: "0 0 10px" }}><span style={{ textDecoration: "underline" }}>{c.label}</span><br /><a href={`mailto:${c.email}`}>{c.email}</a></p>
               ))}
+              {p.chat && <>
+                <p className="badge" style={{ margin: "14px 0 8px" }}>{p.team.open ? <><span style={{ color: "var(--ok)" }}>●</span> We&apos;re online now.</> : `We're away right now. Office hours: ${p.team.hours}.`}</p>
+                <ChatLauncher chat={p.chat} />
+              </>}
             </section>
           </aside>
         </div>
