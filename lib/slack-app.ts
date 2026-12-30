@@ -55,8 +55,10 @@ export function startSlack(): Promise<void> {
       if (!c) return;
       const text = clean(m.text);
       if (!text) return;
-      db.prepare(`INSERT OR IGNORE INTO client_messages (id, client_id, author_email, body, created_at, from_team, seen_by_team, seen_by_client, slack_ts)
-        VALUES (?, ?, ?, ?, ?, 1, 1, 0, ?)`).run(randomUUID(), c.id, `slack:${m.user}`, text, Math.round(Number(m.ts) * 1000), `${m.channel}:${m.ts}`);
+      // The reply goes into the conversation the client last wrote in, the same as a reply typed in the portal
+      const last = db.prepare("SELECT conversation_id AS c FROM client_messages WHERE client_id = ? AND from_team = 0 ORDER BY created_at DESC LIMIT 1").get(c.id) as { c: string | null } | undefined;
+      db.prepare(`INSERT OR IGNORE INTO client_messages (id, client_id, author_email, body, created_at, from_team, seen_by_team, seen_by_client, slack_ts, conversation_id)
+        VALUES (?, ?, ?, ?, ?, 1, 1, 0, ?, ?)`).run(randomUUID(), c.id, `slack:${m.user}`, text, Math.round(Number(m.ts) * 1000), `${m.channel}:${m.ts}`, last?.c ?? null);
     });
     await app.start();
     g.__slackApp = app;
