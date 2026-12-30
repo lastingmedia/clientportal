@@ -6,13 +6,14 @@ const Icon = ({ d }: { d: React.ReactNode }) => (
 );
 
 export default function LoginForm({ next }: { next: string }) {
-  const [mode, setMode] = useState<"login" | "forgot" | "sent" | "mfa">("login");
+  const [mode, setMode] = useState<"login" | "forgot" | "signup" | "sent" | "mfa">("login");
   const [challenge, setChallenge] = useState("");
   const [code, setCode] = useState("");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState("");
+  const [sentFrom, setSentFrom] = useState<"forgot" | "signup">("forgot");
 
   async function post(url: string, body: object) {
     setBusy(true); setErr("");
@@ -33,11 +34,11 @@ export default function LoginForm({ next }: { next: string }) {
   }
   async function forgot(e: React.FormEvent) {
     e.preventDefault();
-    if (await post("/api/auth/request", { email })) setMode("sent");
+    if (await post("/api/auth/request", { email })) { setSentFrom(mode === "signup" ? "signup" : "forgot"); setMode("sent"); }
   }
 
-  const heading = mode === "login" ? "Welcome back" : mode === "mfa" ? "Two-factor sign-in" : mode === "sent" ? "Check your email" : "Reset your password";
-  const sub = mode === "login" ? "Sign in with your email address and password to continue." : mode === "mfa" ? "Enter the code from your authenticator app." : mode === "sent" ? "" : "Enter your email and we'll send you a link to choose a password.";
+  const heading = mode === "login" ? "Welcome back" : mode === "mfa" ? "Two-factor sign-in" : mode === "sent" ? "Check your email" : mode === "signup" ? "Create your account" : "Reset your password";
+  const sub = mode === "login" ? "Sign in with your email address and password to continue." : mode === "mfa" ? "Enter the code from your authenticator app." : mode === "sent" ? "" : mode === "signup" ? "Use the email address your Lasting Media contact invited you with. We'll email you a link to choose a password." : "Enter your email and we'll send you a link to choose a password.";
 
   return (
     <div className="authbox">
@@ -47,7 +48,11 @@ export default function LoginForm({ next }: { next: string }) {
           </div>
           {mode === "sent" ? (
             <>
-              <p className="lsub">If <strong>{email}</strong> has an account, an email with a link to set your password is on its way. The link works once.</p>
+              {sentFrom === "signup" ? (
+                <p className="lsub">If <strong>{email}</strong> was invited to the Lasting Media portal, an email with a link to set your password is on its way. The link works once. If you weren't invited, ask your Lasting Media contact to add you.</p>
+              ) : (
+                <p className="lsub">If <strong>{email}</strong> has an account, an email with a link to set your password is on its way. The link works once.</p>
+              )}
               <button className="primary" style={{ width: "100%" }} onClick={() => setMode("login")}>Back to sign in</button>
             </>
           ) : mode === "mfa" ? (
@@ -72,7 +77,7 @@ export default function LoginForm({ next }: { next: string }) {
               <button className="primary" style={{ width: "100%" }} disabled={busy}>{busy ? "Signing in…" : "Sign in"}</button>
               <div className="lrow">
                 <button type="button" className="linkbtn" onClick={() => { setErr(""); setMode("forgot"); }}>Forgot password?</button>
-                <a href="/help" className="linkbtn">New here? Read the help guide</a>
+                <button type="button" className="linkbtn" onClick={() => { setErr(""); setMode("signup"); }}>New here? Create an account</button>
               </div>
             </form>
           ) : (
@@ -82,7 +87,7 @@ export default function LoginForm({ next }: { next: string }) {
                   <input type="email" required autoFocus value={email} onChange={(e) => setEmail(e.target.value)} /></span>
               </label>
               {err && <span className="err" role="alert">{err}</span>}
-              <button className="primary" style={{ width: "100%" }} disabled={busy}>{busy ? "Sending…" : "Email me a link"}</button>
+              <button className="primary" style={{ width: "100%" }} disabled={busy}>{busy ? "Sending…" : mode === "signup" ? "Email me my link" : "Email me a link"}</button>
               <button type="button" className="linkbtn" onClick={() => { setErr(""); setMode("login"); }}>Back to sign in</button>
             </form>
           )}
