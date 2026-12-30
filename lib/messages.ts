@@ -8,6 +8,7 @@ import { officeOpen } from "./office-hours";
 import { sendClientChat } from "./integrations";
 import { getSetting } from "./settings";
 import { postToClientThread } from "./slack-app";
+import { sendMail } from "./mail";
 
 export type ChatMessage = { id: string; fromTeam: boolean; body: string; at: number; author: string };
 export type Conversation = { id: string; title: string; updatedAt: number; last: string | null; lastFromTeam: boolean };
@@ -43,11 +44,14 @@ export async function postTeamReply(user: User, clientId: string, body: string):
   const c = db.prepare("SELECT name FROM clients WHERE id = ? AND internal = 0").get(clientId) as { name: string } | undefined;
   if (!c) return { error: "not found", status: 404 };
   const id = randomUUID(), now = Date.now();
+  // Only the first reply since the client last opened the chat sends an email, so they are not emailed for every message
+  const wasUnseen = (db.prepare("SELECT COUNT(*) AS n FROM client_messages WHERE client_id = ? AND from_team = 1 AND seen_by_client = 0").get(clientId) as { n: number }).n > 0;
   // A team reply goes into the conversation the client last wrote in
   const last = db.prepare("SELECT conversation_id AS c FROM client_messages WHERE client_id = ? AND from_team = 0 ORDER BY created_at DESC LIMIT 1").get(clientId) as { c: string | null } | undefined;
   db.prepare("INSERT INTO client_messages (id, client_id, author_email, body, created_at, from_team, seen_by_team, conversation_id) VALUES (?, ?, ?, ?, ?, 1, 1, ?)").run(id, clientId, user.email, text, now, last?.c ?? null);
   const replyTitle = last?.c ? (db.prepare("SELECT title FROM client_conversations WHERE id = ?").get(last.c) as { title: string } | undefined)?.title ?? "General" : "General";
   void postToClientThread(clientId, last?.c ?? "general", replyTitle, `Lasting Media: ${text}`).catch((e) => log.error("reply Slack delivery failed", e)); // the reply goes in the conversation's Slack thread
+  if (!wasUnseen) void emailClientsOfReply(clientId);
   return { ok: true, message: { id, fromTeam: true, body: text, at: now, author: "Lasting Media" } };
 }
 
@@ -97,6 +101,27 @@ export function searchMessages(clientId: string, query: string): { id: string; b
     WHERE m.client_id = ? AND m.body LIKE ? ESCAPE '!' ORDER BY m.created_at DESC LIMIT 30`).all(clientId, like) as
     { id: string; body: string; at: number; fromTeam: number; conversationId: string | null; title: string | null }[];
   return rows.map((r) => ({ id: r.id, body: r.body, at: r.at, fromTeam: r.fromTeam === 1, conversationId: r.conversationId ?? GENERAL, title: r.title ?? "General" }));
+}
+
+// Tells each person on the client that the team has replied. The email has a link only, never the message itself.
+export async function emailClientsOfReply(clientId: string): Promise<void> {
+  const base = (process.env.APP_URL ?? "").replace(/\/$/, "");
+  const people = db.prepare("SELECT email FROM client_members WHERE client_id = ?").all(clientId) as { email: string }[];
+  const link = `${base}/messages?client=${encodeURIComponent(clientId)}`;
+  for (const { email } of people) {
+    try {
+      await sendMail(email, "Lasting Media has replied in your chat",
+        `The Lasting Media team has replied in your chat. Sign in to read it:\n\n${link}`,
+        { cta: { label: "Open your messages", url: link } });
+    } catch (e) { log.error("reply email failed", e); }
+  }
+}
+
+// How many team replies a person's clients have that they haven't opened yet (the Messages badge).
+export function unseenForPerson(email: string): number {
+  const ids = clientsOfPerson(email).map((c) => c.id);
+  if (ids.length === 0) return 0;
+  return (db.prepare(`SELECT COUNT(*) AS n FROM client_messages WHERE from_team = 1 AND seen_by_client = 0 AND client_id IN (${ids.map(() => "?").join(",")})`).get(...ids) as { n: number }).n;
 }
 
 // Starts a named conversation for a client's own people.

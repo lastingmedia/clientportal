@@ -82,13 +82,13 @@ export default function ClientHome(p: HomeProps) {
           <aside className="home-side" aria-label="Contact us">
             <section className="csec home-panel">
               <div className="csec-head"><h2 className="csec-name">Contact us</h2></div>
+              {p.chat && <>
+                <p className="badge" style={{ margin: "14px 0 8px" }}>{p.team.open ? <><span style={{ color: "var(--ok)" }}>●</span> Our team is in office hours now.</> : `Our team is out of office hours. Office hours: ${p.team.hours}.`}</p>
+                <ChatLauncher chat={p.chat} />
+              </>}
               {CONTACTS.map((c) => (
                 <p key={c.email} className="badge" style={{ margin: "0 0 10px" }}><span style={{ textDecoration: "underline" }}>{c.label}</span><br /><a href={`mailto:${c.email}`}>{c.email}</a></p>
               ))}
-              {p.chat && <>
-                <p className="badge" style={{ margin: "14px 0 8px" }}>{p.team.open ? <><span style={{ color: "var(--ok)" }}>●</span> We&apos;re online now.</> : `We're away right now. Office hours: ${p.team.hours}.`}</p>
-                <ChatLauncher chat={p.chat} />
-              </>}
             </section>
           </aside>
         </div>
@@ -203,7 +203,7 @@ export default function ClientHome(p: HomeProps) {
         <section className="csec home-panel">
           <div className="csec-head"><h2 className="csec-name">Your team</h2></div>
           <p className="badge" style={{ margin: "0 0 8px" }}>Lasting Media · hello@lastingmedia.com</p>
-          <p className="badge" style={{ margin: "0 0 10px" }}>{p.team.open ? <><span style={{ color: "var(--ok)" }}>●</span> We&apos;re online now.</> : `We're away right now. Office hours: ${p.team.hours}.`}</p>
+          <p className="badge" style={{ margin: "0 0 10px" }}>{p.team.open ? <><span style={{ color: "var(--ok)" }}>●</span> Our team is in office hours now.</> : `Our team is out of office hours. Office hours: ${p.team.hours}.`}</p>
           <ChatLauncher chat={p.chat} />
         </section>
         {p.reports && <SideReports reports={p.reports} />}

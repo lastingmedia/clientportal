@@ -9,7 +9,7 @@ import Menu from "./menu";
 
 // The slim light navigation rail down the left edge (as in Frame.io).
 // Top: Home, Projects, Studio Bookings, Search. Bottom: Notifications, Help, and the user menu (account settings, sign out).
-export default function Rail({ email, owner, role, initial, avatarUrl, services, studio, pending = 0, chatWaiting = 0 }: { email: string; owner: boolean; role: string; initial: string; avatarUrl?: string | null; services: string[]; studio: "admin" | null; pending?: number; chatWaiting?: number }) {
+export default function Rail({ email, owner, role, initial, avatarUrl, services, studio, pending = 0, chatWaiting = 0, chat = false }: { email: string; owner: boolean; role: string; initial: string; avatarUrl?: string | null; services: string[]; studio: "admin" | null; pending?: number; chatWaiting?: number; chat?: boolean }) {
   const [expanded, setExpanded] = useState(false);
   useEffect(() => { setExpanded(window.localStorage.getItem("portal-rail") === "expanded"); }, []);
   useEffect(() => { document.documentElement.dataset.rail = expanded ? "expanded" : "collapsed"; window.localStorage.setItem("portal-rail", expanded ? "expanded" : "collapsed"); }, [expanded]);
@@ -32,6 +32,15 @@ export default function Rail({ email, owner, role, initial, avatarUrl, services,
         {(review || services.includes("projects")) && item(projectsHref, "folder", "Projects", projectsOn)}
         {studio === "admin" && item("/studio", "mic", "Studio bookings", path.startsWith("/studio"))}
         {!owner && item("/bookings", "mic", "Studio bookings", path.startsWith("/bookings"))}
+        {chat && (
+          <Link href="/messages" className={`rail-btn ${path.startsWith("/messages") ? "on" : ""}`} aria-label={chatWaiting ? `Messages, ${chatWaiting} new` : "Messages"} title="Messages" aria-current={path.startsWith("/messages") ? "page" : undefined}>
+            <span style={{ position: "relative", display: "inline-flex" }}>
+              <Icon name="comment" size={22} />
+              {chatWaiting > 0 && <span aria-hidden style={{ position: "absolute", top: -6, right: -8, minWidth: 18, height: 18, borderRadius: 9, background: "var(--accent)", color: "#fff", fontSize: 11, lineHeight: "18px", textAlign: "center", padding: "0 5px" }}>{chatWaiting}</span>}
+            </span>
+            <span className="rail-label">Messages</span>
+          </Link>
+        )}
         {services.includes("reports") && item("/reports", "grid", "Reports", path.startsWith("/reports"))}
         {review && item("/search", "search", "Search", path.startsWith("/search"))}
       </div>

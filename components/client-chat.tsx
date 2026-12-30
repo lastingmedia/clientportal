@@ -111,8 +111,8 @@ export default function ClientChat({ clientId, initialOpen, initialMessages, hou
 
   const activeTitle = convs.find((c) => c.id === active)?.title ?? "General";
   const status = open
-    ? <><span style={{ color: "var(--ok)" }}>●</span> We&apos;re online now.</>
-    : <>We&apos;re away right now. Office hours: {hours}.</>;
+    ? <><span style={{ color: "var(--ok)" }}>●</span> Our team is in office hours now.</>
+    : <>Our team is out of office hours. Office hours: {hours}.</>;
 
   return (
     <div style={{ display: "grid", gap: 12 }}>

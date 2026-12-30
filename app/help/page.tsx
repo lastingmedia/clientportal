@@ -19,10 +19,10 @@ export default async function Help() {
       <header>
         {/* eslint-disable-next-line @next/next/no-img-element */}
         <img src="/brand/lasting-media-sm.png" alt="Lasting Media" className="help-logo" />
-        <Link href={user ? "/" : "/login"} className="linkbtn">{user ? "← Back to your projects" : "← Sign in"}</Link>
+        <Link href={user ? "/" : "/login"} className="linkbtn">{user ? "← Back to home" : "← Sign in"}</Link>
       </header>
       <h1>Help</h1>
-      <p className="lead">A quick guide to the Lasting Media Client Portal: reviewing files, bookings, reports and settings. It takes a few minutes to read, and you can come back to it any time.</p>
+      <p className="lead">A quick guide to the Lasting Media Client Portal: messages, bookings, reports and settings. It takes a few minutes to read, and you can come back to it any time.</p>
 
       <Step n={1} title="Signing in">
         <p>You&apos;ll get an email invitation. Click the link in it and choose a password, which also signs you in. After that, sign in with your email address and that password.</p>
@@ -30,18 +30,23 @@ export default async function Help() {
       </Step>
 
       <Step n={2} title="Your home page">
-        <p>The home page shows what needs your attention first, and any upcoming sessions. Your team and your studio details are on the same page.</p>
+        <p>The home page shows your upcoming sessions and how to reach us.</p>
       </Step>
 
-      <Step n={3} title="Studio bookings">
+      <Step n={3} title="Messages">
+        <p>Messages is in the menu on the left. Each conversation keeps one topic together, and General is always there. Start a new conversation for a separate topic, and use Search to find something you wrote earlier.</p>
+        <p>When the team replies, we email you a link. The message itself is only shown after you sign in.</p>
+      </Step>
+
+      <Step n={4} title="Studio bookings">
         <p>Your sessions are listed under <b>Studio bookings</b>, with a calendar at the top to see the month at a glance. Tap a session for its details, or choose <b>Add to calendar</b> to save it to your calendar app. <b>Manage</b> lets you reschedule or cancel a booking.</p>
       </Step>
 
-      <Step n={4} title="Your profile">
+      <Step n={5} title="Your profile">
         <p>Update your name, phone number and company details any time in <b>Settings</b>. Changes are saved for our team straight away.</p>
       </Step>
 
-      <Step n={5} title="Notifications">
+      <Step n={6} title="Notifications">
         <p>The <b>bell</b> at the top of the left menu shows what&apos;s new, with a red dot when there&apos;s something unread. We also email you about your bookings. Choose how often (or turn emails off) in <b>Settings</b>.</p>
       </Step>
 

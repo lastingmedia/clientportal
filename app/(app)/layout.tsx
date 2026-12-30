@@ -13,6 +13,8 @@ import SetupGate from "@/components/setup-gate";
 import { headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { FEATURES } from "@/lib/features";
+import { clientsOfPerson } from "@/lib/clients";
+import { unseenForPerson } from "@/lib/messages";
 
 // Pages of switched-off modules send people home (lib/features.ts). The pages themselves are kept.
 const HIDDEN_PATHS: [string, string[]][] = [
@@ -33,10 +35,12 @@ export default async function AppLayout({ children }: { children: React.ReactNod
   const services = userServices(user);
   const studio = studioRole(user);
   const jobs = user.admin ? checkHeartbeat() : null; // also emails the team once if the scheduled jobs have stopped
+  const chat = !user.owner && clientsOfPerson(user.email).length > 0; // clients with a chat get the Messages item
+  const chatWaiting = chat ? unseenForPerson(user.email) : 0;
   const steps = tourSteps({ owner: user.owner, studio: studio === "admin", review: services.includes("review"), projects: services.includes("projects"), pending });
   return (
     <div className="app">
-      <Rail email={user.email} owner={user.owner} role={user.admin ? "Admin" : user.owner ? "Team member" : "Client"} initial={(user.email[0] ?? "?").toUpperCase()} avatarUrl={user.avatarUrl} services={services} studio={studio} pending={pending} />
+      <Rail email={user.email} owner={user.owner} role={user.admin ? "Admin" : user.owner ? "Team member" : "Client"} initial={(user.email[0] ?? "?").toUpperCase()} avatarUrl={user.avatarUrl} services={services} studio={studio} pending={pending} chat={chat} chatWaiting={chatWaiting} />
       <Tour steps={steps} autoStart={!tourSeen(user.email)} />
       {!user.owner && <SetupGate />}
       <div className="main">
