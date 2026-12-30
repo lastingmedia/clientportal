@@ -10,7 +10,7 @@ import { awaitingMyApproval, changesSince, homeSeenAt, lastOpened, markHomeSeen,
 import { currentUser, type User } from "@/lib/auth";
 import { pendingImageThumbs, pendingPdfThumbs } from "@/lib/assets";
 import { timeAgo } from "@/lib/format";
-import { listClients } from "@/lib/clients";
+import { listClients, providesSocialMedia } from "@/lib/clients";
 import { clientServices, hasService } from "@/lib/services";
 import { listDashboards } from "@/lib/dashboard";
 import { PROJECT_FILTERS, PROJECT_SORTS, listProjects, type ProjectFilter, type ProjectSort } from "@/lib/projects";
@@ -122,7 +122,7 @@ async function clientHome(user: User, clientParam: string | undefined) {
     const ytNote = !connected ? "Connect your Google account on the Reports page to see these figures."
       : f?.reconnect ? "Google needs you to connect again before figures can show."
       : !t.youtube ? "Choose a YouTube channel on the Reports page." : null;
-    const snap = snapshotsFor(reportFor, 2);
+    const snap = providesSocialMedia(reportFor) ? snapshotsFor(reportFor, 2) : []; // social figures only for clients we manage social media for
     // Social only: YouTube profiles are reported in the YouTube column, not here.
     const socialOf = <T extends { network: string }>(profiles: T[]) => profiles.filter((x) => !isYouTube(x.network));
     const cur = snap[0] && socialOf(snap[0].profiles).length ? totalsOf(socialOf(snap[0].profiles)) : null;

@@ -26,6 +26,12 @@ export const showcaseOf = (raw: string | null | undefined): string[] => {
   try { const v = JSON.parse(raw ?? "[]"); return Array.isArray(v) ? v.filter((x): x is string => (SHOWCASE as readonly string[]).includes(x)) : []; } catch { return []; }
 };
 
+// Social media is a service we provide only for clients marked "Social Media Development" under What we provide.
+export function providesSocialMedia(clientId: string): boolean {
+  const r = db.prepare("SELECT showcase FROM clients WHERE id = ?").get(clientId) as { showcase: string | null } | undefined;
+  return showcaseOf(r?.showcase).includes("Social Media Development");
+}
+
 export type ClientRow = { id: string; name: string; internal: boolean; archived: boolean; notes: string | null; clientType: string; showcase: string[]; shows: string[]; slackWebhook: string | null; projects: number; people: number; updatedAt: number; logoUrl: string | null };
 
 export function internalClientId(): string {

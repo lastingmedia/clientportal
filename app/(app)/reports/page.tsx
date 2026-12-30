@@ -2,6 +2,7 @@ import { redirect } from "next/navigation";
 import TopBar from "@/components/topbar";
 import ReportsView from "@/components/reports-view";
 import { currentUser } from "@/lib/auth";
+import { providesSocialMedia } from "@/lib/clients";
 import { reportClients } from "@/lib/reports/access";
 import { figures, isConnected, listOptions, reportsConfigured, targetsFor } from "@/lib/reports/google";
 import { isSampleClient, mappedProfiles, snapshotsFor, totalsOf } from "@/lib/reports/vista";
@@ -24,10 +25,12 @@ export default async function ReportsPage({ searchParams }: { searchParams: Prom
   const options = connected && !targets.youtube ? await listOptions(selected.id) : null;
   const data = connected && chosen ? await figures(selected.id) : null;
   const snaps = snapshotsFor(selected.id, 2);
+  // Social media figures and the Vista profile IDs show only for clients we manage social media for.
+  const managed = providesSocialMedia(selected.id);
   const vista = {
-    mapped: mappedProfiles(selected.id), isOwner: user.owner, sample: isSampleClient(selected.id),
-    latest: snaps[0] ? { weekStart: snaps[0].weekStart, weekEnd: snaps[0].weekEnd, takenAt: snaps[0].takenAt, profiles: snaps[0].profiles, totals: totalsOf(snaps[0].profiles) } : null,
-    previousProfiles: snaps[1]?.profiles ?? [],
+    managed, mapped: managed ? mappedProfiles(selected.id) : [], isOwner: user.owner, sample: managed && isSampleClient(selected.id),
+    latest: managed && snaps[0] ? { weekStart: snaps[0].weekStart, weekEnd: snaps[0].weekEnd, takenAt: snaps[0].takenAt, profiles: snaps[0].profiles, totals: totalsOf(snaps[0].profiles) } : null,
+    previousProfiles: managed ? (snaps[1]?.profiles ?? []) : [],
   };
   return (
     <>

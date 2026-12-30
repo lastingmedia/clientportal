@@ -6,7 +6,7 @@ import type { VistaProfile } from "@/lib/reports/vista";
 import { isYouTube } from "@/lib/reports/networks";
 
 type VistaData = {
-  mapped: number[]; isOwner: boolean; sample: boolean; previousProfiles: VistaProfile[];
+  managed: boolean; mapped: number[]; isOwner: boolean; sample: boolean; previousProfiles: VistaProfile[];
   latest: { weekStart: string; weekEnd: string; takenAt: number; profiles: VistaProfile[]; totals: Record<string, number> } | null;
 };
 // Plain-language labels; the explanation sits under each name, and in the tooltip.
@@ -178,7 +178,7 @@ export default function ReportsView(p: ReportsProps) {
         </section>
       )}
 
-      <VistaPanel data={p.vista} clientId={p.clientId} />
+      {p.vista.managed && <VistaPanel data={p.vista} clientId={p.clientId} />}
 
       {p.figures?.errors.map((e, i) => <p key={i} className="err" role="alert" style={{ marginBottom: 12 }}>{e}</p>)}
 
