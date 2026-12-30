@@ -3,8 +3,11 @@
 The Lasting Media client portal brings creative review and approvals, project dashboards, studio booking,
 reporting, and client/team messaging into one app. Clients see the services enabled for their accounts.
 
-The review module supports images, PDFs and video, annotated comments, version comparisons and approvals.
-Sign-in supports emailed links, passwords and optional two-factor authentication.
+- **Review:** images, PDFs and video, annotated comments, version comparisons and approvals.
+- **Messaging:** client conversations in the portal, with replies relayed to and from a per-client Slack channel (Socket Mode).
+- **Studio booking:** rooms, sessions, Stripe payments, and Google Calendar sync.
+- **Reports and kickoff calendar:** Google connections for reports, and a kickoff calendar that shows team availability. Plus Mailchimp audience sync.
+- **Sign-in:** emailed links, passwords and optional two-factor authentication.
 
 The interface uses a light theme: white surfaces, a soft grey canvas, charcoal controls and accessible status colors.
 
@@ -12,8 +15,8 @@ Use **Lasting Media Client Portal** as the full product name and **Client Portal
 The source folder/package name (`review-tool`), deployment paths, database filename and integration identifiers
 retain their existing names for compatibility. The review module is still called **Review**.
 
-- **Stack:** Next.js 15 (app router) · SQLite · optional S3 for uploads · pdf.js in the browser · sharp for thumbnails
-- **Start here to deploy:** [`docs/DEPLOY.md`](docs/DEPLOY.md) · **Storage decision and Postgres plan:** [`docs/STORAGE-PLAN.md`](docs/STORAGE-PLAN.md)
+- **Stack:** Next.js 15 (app router) · SQLite · optional S3 for uploads · pdf.js in the browser · sharp for thumbnails · Slack Bolt (Socket Mode)
+- **Start here to deploy:** [`docs/DEPLOY.md`](docs/DEPLOY.md) (Docker Compose and systemd, configuration, Slack, Stripe, Google) · **Storage decision and Postgres plan:** [`docs/STORAGE-PLAN.md`](docs/STORAGE-PLAN.md)
 
 ## Develop
 
@@ -22,6 +25,9 @@ cp .env.example .env.local        # set OWNER_EMAILS; leave SMTP_URL empty to pr
 npm install
 npm run dev -- -p 3457
 ```
+
+Keep development copies off the live Slack tokens. Two processes with the same Slack app token can receive each other's
+messages (see [`docs/DEPLOY.md`](docs/DEPLOY.md) section 10).
 
 ## Commands
 

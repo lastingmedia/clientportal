@@ -1,19 +1,23 @@
 # Deploying Lasting Media Client Portal
 
 This guide takes you from a fresh server to a running, backed-up, monitored installation. It also says plainly
-what has and hasn't been tested (section 14), so you know what to double-check.
+what has and hasn't been tested (section 15), so you know what to double-check.
 
 ## 1. What you are deploying
 
 ```
  browser ──https──▶ reverse proxy (Caddy / nginx) ──▶ Client Portal (Next.js, Node 24) ──▶ SQLite  (/data/review.db)
                     TLS, 30 MB body cap                │  ├─ digest worker (leader-elected)
-                                                       │  └─ file storage: local /data/uploads  or  S3
-                                                       └──▶ SMTP provider (sign-in links, invites, digests)
+                                                       │  ├─ file storage: local /data/uploads  or  S3
+                                                       │  ├─ Slack (Socket Mode: outbound connection, no inbound port)
+                                                       │  ├─ Stripe (bookings and payments; webhook comes in)
+                                                       │  └─ Google (calendar sync, report and kickoff-calendar connections)
+                                                       └──▶ SMTP provider (sign-in links, invites, digests, chat replies)
 ```
 
 One Node process serves the web app, the API and a background worker. State lives in two places only: the
-SQLite database file, and the uploaded files (on the same volume, or in S3).
+SQLite database file, and the uploaded files (on the same volume, or in S3). Slack, Stripe and Google keys are
+stored in the database through the app's settings pages, not in environment variables (section 6b).
 
 ## 2. The decision: SQLite + S3, not Postgres (yet)
 
@@ -38,6 +42,8 @@ point at which you move to Postgres.
    mail is not optional. Create SMTP credentials and **verify your sending domain** (section 7).
 3. **Docker + the compose plugin**, or Node 24 for the systemd route (section 5b).
 4. *Optional:* an S3 bucket (or Cloudflare R2 / Backblaze B2 / MinIO).
+5. *Optional, for studio bookings:* a Stripe account (test and live keys) and a Google Cloud OAuth client.
+6. *Optional, for client chat:* a Slack app with Socket Mode (section 16).
 
 ## 4. Check your mail setup first (5 minutes, saves hours)
 
@@ -57,12 +63,18 @@ and the spam folder.
 ## 5a. Deploy with Docker Compose
 
 ```bash
-git clone <your repo> review && cd review
+git clone https://github.com/lastingmedia/clientportal.git review && cd review
 cp .env.production.example .env.production        # fill in OWNER_EMAILS, APP_URL, SMTP_URL, MAIL_FROM
-export DOMAIN=review.example.com                  # or put DOMAIN=… in a .env file next to compose.yaml
+chmod 600 .env.production
+echo "DOMAIN=review.example.com" > .env           # Caddy reads this for the certificate
 docker compose up -d --build
 docker compose logs -f app                        # look for: "digest worker: this instance is now the leader"
+curl -s https://review.example.com/api/health     # {"ok":true}
 ```
+
+`compose.yaml` runs three services: `app` (the portal), `caddy` (HTTPS, certificates renewed automatically) and
+`backup` (a daily verified backup, 14 kept, in the `review-backups` volume). Copy backups off the server (section 9).
+The Dockerfile has not yet been built on a machine with Docker; build it once on the server before relying on it (section 15).
 
 The app **refuses to start** with a clear message if anything required is missing or unsafe (no `APP_URL`, an
 `http://` URL, no `SMTP_URL` or `MAIL_FROM`, an invalid owner address, `STORAGE=s3` without a bucket…). That is
@@ -86,7 +98,8 @@ Put nginx (`deploy/nginx.conf.example`) or Caddy in front for TLS. Set `TRUST_PR
 
 ## 6. Configuration reference
 
-All variables are listed with comments in `.env.production.example`. The ones that matter most:
+The main variables are below. `.env.production.example` has comments for each. It also has `STRIPE_*` lines that the
+app does not read: enter Stripe keys in Settings → Studio instead (section 6b).
 
 | Variable | Required | What it does |
 |---|---|---|
@@ -99,6 +112,26 @@ All variables are listed with comments in `.env.production.example`. The ones th
 | `DATA_DIR` | default `./data` | The persistent volume. |
 | `STORAGE`, `S3_*` | no | `s3` moves uploads to a bucket (section 8). |
 | `DIGEST_WORKER`, `CRON_SECRET` | no | Turn the in-process worker off and drive `POST /api/cron/digest` from a scheduler. |
+| `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` | for Google features | The Google OAuth client used by studio calendar sync, reports and the kickoff calendar (section 6b). |
+| `STUDIO_TIMEZONE` | no | Studio time zone for bookings. Default `America/Chicago`. |
+| `MAILCHIMP_API_KEY`, `MAILCHIMP_LIST_ID`, `MAILCHIMP_LMP_TAG` | no | Mailchimp audience sync. The tag defaults to `LMP`. The same values can be saved in the app. |
+| `VISTA_IMPORT_TOKEN` | no | Shared secret of at least 32 characters for the weekly Vista Social import (`/api/vista/import`). Nothing is accepted unless it is set. |
+| `WORKSPACE_NAME` | no | Name shown in the app. A name saved in Settings overrides it. |
+
+## 6b. Settings you enter in the app
+
+These are stored in the database, not in environment variables. An owner enters them after the first sign-in.
+
+- **Stripe** (Settings → Studio). Enter the secret and publishable keys for test and live. Test mode is the default.
+  In the Stripe dashboard, add a webhook endpoint at `https://YOUR.DOMAIN/api/stripe/webhook`, then paste its signing
+  secret into the same page. Switch to live only after a test booking passes.
+- **Google** (Connect buttons in Settings). In Google Cloud, the OAuth client needs three redirect URIs, one for each feature:
+  - `https://YOUR.DOMAIN/api/google/oauth-callback` (studio calendar)
+  - `https://YOUR.DOMAIN/api/reports/google/callback` (reports)
+  - `https://YOUR.DOMAIN/api/scheduler/google/callback` (kickoff calendar)
+
+  Scopes: `calendar.events` and `calendar.freebusy`.
+- **Slack** (Settings → Integrations). Enter the Bot token (`xoxb-…`) and the App-level token (`xapp-…`). Section 16 has the details.
 
 ## 7. Make email land in the inbox
 
@@ -180,6 +213,10 @@ overlap, or several workers):
   after 5 minutes and is retried, so delivery is **at-least-once** and never silently lost.
 - **Rate limits** live in the database, so the limit is shared, not per-process.
 
+**Slack is the exception:** each process that holds the Slack tokens opens its own Socket Mode connection, and Slack
+spreads events across open connections. Run **one instance** with Slack configured. A second process with the same
+tokens (a test copy, an old instance during a rolling deploy) can receive messages meant for the live portal.
+
 **Not safe:** several hosts sharing the database over NFS/EFS/SMB. Don't. That's the Postgres trigger.
 
 ## 11. Upgrades and rollback
@@ -234,6 +271,10 @@ Trade-offs and gaps to know about:
 | Symptom | Likely cause |
 |---|---|
 | Container exits immediately | Read the first log lines: each configuration error is listed. |
+| Slack messages don't reach the portal | Two processes share the Slack tokens (section 10), or the app isn't invited to the channel. |
+| Channel missing from the Slack list | The app isn't a member of that channel yet: `/invite @Lasting Media Portal`. |
+| Stripe payment never confirms | The webhook URL or signing secret in Settings → Studio is wrong, or the webhook isn't set in the Stripe dashboard. |
+| Google connect fails with redirect error | The OAuth client is missing one of the three redirect URIs in section 6b. |
 | "Sign-in link never arrives" | `npm run mail:test -- you@…`; check spam; check SPF/DKIM; check provider logs. |
 | Links in emails point to the wrong host | `APP_URL` is wrong (links never use the request's Host header, on purpose). |
 | `429` on sign-in for everyone | `TRUST_PROXY=1` set but the proxy isn't overwriting `X-Forwarded-For`, so all clients share one bucket. |
@@ -252,10 +293,16 @@ online backups under write load and a full restore drill, including damaged-back
 configuration validation on real production processes; the CSP in a real browser; the Next.js **standalone bundle**
 (including SQLite, sharp and pdf.js assets) assembled in the container layout and exercised end to end.
 
+The black-box HTTP test scripts in `tests/e2e/` were used to verify each build phase. They are developer scripts
+that need a scratch directory and local servers, not a CI suite (see `tests/e2e/README.md`). Run them against a
+staging copy, not production.
+
 **Not tested, and why: please verify these yourself:**
 
 - **A real SMTP provider.** No credentials here. `npm run mail:test` exists to close this gap in minutes.
 - **A real S3/R2 bucket** (credentials, IAM policy, SSE). The code path is exercised against an emulator, not AWS.
+- **Slack, Stripe and Google on the production server.** Each was set up against accounts during development. Check
+  each connection from its settings page, and run one test booking through Stripe, before real clients use them.
 - **The Docker image and `compose.yaml`.** Docker isn't installed on the development machine. The Dockerfile packages a
   bundle that *was* run and tested directly; build it once in CI.
 - **Caddy, nginx, systemd and Litestream configs.** Written from their documentation, not run.
@@ -272,11 +319,39 @@ The help page at `/help` ("How reviewing works") is public and linked from the s
 address is taken from `MAIL_FROM`. Outgoing email is sent as HTML (logo, button) with a plain-text version; the logo needs
 `APP_URL` to be a public `https://` address.
 
-## Integrations, two-factor and webhooks (settings pages)
+## 16. Slack client chat
 
-- **Settings → Integrations** sends short Slack messages and signed JSON webhooks. The server refuses addresses that point to
-  private networks, cloud-metadata addresses or anything not https, and never follows redirects. `ALLOW_PRIVATE_WEBHOOKS=1`
-  lifts that for tests and private networks only; **leave it unset in production**.
+Clients message the team from the portal. Each client has its own Slack channel, and each conversation is a thread in it.
+Team replies in Slack reach the client's portal conversation, and the client gets an email that links back to the portal
+(the email has no message text).
+
+**Setup (once per workspace):**
+
+1. Create a Slack app at api.slack.com/apps, turn on **Socket Mode**, and create an **App-level token** with the
+   `connections:write` scope (it starts with `xapp-`).
+2. Under **OAuth & Permissions**, add these **Bot token scopes**, then install the app to the workspace:
+   `app_mentions:read`, `assistant:write`, `channels:history`, `channels:read`, `chat:write`, `groups:history`,
+   `groups:read`, `groups:write`, `im:history`, `im:read`, `im:write`, `incoming-webhook`, `reactions:read`,
+   `reactions:write`, `users:read`.
+   Do not add user token scopes.
+3. Enter the **Bot token** (`xoxb-…`) and the **App-level token** (`xapp-…`) in **Settings → Integrations**. The app
+   connects on start-up and logs "Slack app connected (Socket Mode)".
+
+**Per client:** open the client's details and use **Slack channel**. Either create a private `client-…` channel, or link
+an existing one from the list. The app must be a member of the channel first: type `/invite @Lasting Media Portal` in it.
+Only channels the app has joined appear in the list.
+
+**Notes:**
+
+- A client without a channel keeps its messages in the portal only.
+- Channel links are stored in the database. A restored or new server needs each client re-linked.
+- Run one instance (section 10).
+- Slack webhooks in Settings → Integrations are a separate, outbound-only feature. The server refuses addresses that point
+  to private networks, cloud-metadata addresses or anything not https, and never follows redirects.
+  `ALLOW_PRIVATE_WEBHOOKS=1` lifts that for tests and private networks only; **leave it unset in production**.
+
+## 17. Two-factor sign-in and settings
+
 - **Two-factor sign-in** (authenticator app) is per person in Settings → My account. Secrets are encrypted at rest; there are
   eight single-use backup codes, and an admin can reset someone from Team & clients. Settings → Site can ask the team to use it.
 - The new database columns and tables are added automatically at start-up; take a backup (`npm run backup`) before updating.
