@@ -187,6 +187,21 @@ export async function addClientMembers(base: string | null, clientId: string, em
   return { added, skipped };
 }
 
+// Send a contact the portal introduction and a fresh set-password link. Only for a contact of this client who has not set a password yet.
+export async function sendPortalInvite(base: string, clientId: string, email: string, byName: string): Promise<{ ok: true } | { ok: false; error: string; status: number }> {
+  const c = db.prepare("SELECT name, internal FROM clients WHERE id = ?").get(clientId) as { name: string; internal: number } | undefined;
+  if (!c || c.internal) return { ok: false, error: "not found", status: 404 };
+  const member = db.prepare("SELECT 1 FROM client_members WHERE client_id = ? AND email = ?").get(clientId, email);
+  if (!member) return { ok: false, error: "That person isn't a contact of this client.", status: 404 };
+  const acct = accountFor(email);
+  if (!acct) return { ok: false, error: "No portal account for this contact yet.", status: 409 };
+  if (acct.password_hash) return { ok: false, error: "They have already set up their account. Ask them to sign in, or send a password reset.", status: 409 };
+  const setup = issueLink(base, email, "invite");
+  const text = `${byName} has set up a Lasting Media portal for ${c.name}.\n\nIn the portal you can see your projects and files, your studio bookings and reports, and talk to the team in one place. Set up your own account to get started (the link works once and expires in 7 days):\n\n${setup}\n\nAfter that, sign in at ${base}/login with this email address.`;
+  await sendMail(email, `Set up your ${c.name} portal at Lasting Media`, text, { cta: { label: "Set up your account", url: setup } }).catch((e) => log.error("portal invite mail failed", e));
+  return { ok: true };
+}
+
 export function removeClientMember(clientId: string, email: string) {
   db.prepare("DELETE FROM client_members WHERE client_id = ? AND email = ?").run(clientId, email);
   const s = db.prepare("SELECT id FROM shares WHERE scope_type = 'client' AND scope_id = ?").get(clientId) as { id: string } | undefined;

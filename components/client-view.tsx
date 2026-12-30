@@ -100,6 +100,7 @@ export default function ClientView({ client, services, onboarding, members, proj
                   <span style={{ minWidth: 0 }}><strong>{m.name || m.email}</strong>{m.name && <span className="badge"> {m.email}</span>}
                     {m.status === "invited" && <span className="status-pill invited" style={{ marginLeft: 8 }}>Invited</span>}{m.status === "disabled" && <span className="status-pill" style={{ marginLeft: 8 }}>Off</span>}</span>
                 </span>
+                {m.status === "invited" && <button className="linkbtn" disabled={busy} onClick={() => run(async () => { const r = await call(`/api/clients/${client.id}/members/invite`, "POST", { email: m.email }); if (r.ok) setNote(`Invitation sent to ${m.email}.`); })}>Send invite</button>}
                 <button className="icon-btn" aria-label={`Remove ${m.email}`} disabled={busy} onClick={() => run(async () => { await call(`/api/clients/${client.id}/members`, "DELETE", { email: m.email }); router.refresh(); })}><Icon name="x" size={16} /></button>
               </div>
             ))}
