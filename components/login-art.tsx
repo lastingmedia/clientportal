@@ -5,6 +5,11 @@ export default function LoginArt() {
     <div className="lx">
       {/* eslint-disable-next-line @next/next/no-img-element */}
       <img className="lx-logo" src="/brand/lasting-media-sm.png" alt="Lasting Media" />
+      <div className="lx-center">
+        <div className="lx-title">
+          <h1>Client Portal</h1>
+          <p>Reports | Approvals | Studio Bookings</p>
+        </div>
       <svg className="lx-scene" viewBox="0 0 480 360" role="img" aria-label="Animation: a file is reviewed with comments, a studio session is booked, and the work is approved">
         {/* 1. review: a frame with comment pins and a playhead */}
         <g className="lx-s lx-s1">
@@ -41,6 +46,7 @@ export default function LoginArt() {
           </g>
         </g>
       </svg>
+      </div>
     </div>
   );
 }
