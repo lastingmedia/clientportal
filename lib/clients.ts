@@ -18,7 +18,7 @@ const okName = (n: string) => n.length >= 1 && n.length <= 120;
 const clean = (s: unknown, max: number) => (typeof s === "string" ? s.replace(/\s+/g, " ").trim().slice(0, max) : "");
 
 // The services we give a client, shown on their details. Each is a key here and a label for people to read.
-export const SHOWCASE = ["Studio Production", "Media Post-Production", "Social Media Development", "YouTube Development", "Creator Representation"] as const;
+export const SHOWCASE = ["Studio Production", "Media Post-Production", "Social Media Development", "YouTube Development", "Creator Representation", "Website Maintenance"] as const;
 export const showsOf = (raw: string | null | undefined): string[] => {
   try { const v = JSON.parse(raw ?? "[]"); return Array.isArray(v) ? v.filter((x): x is string => typeof x === "string") : []; } catch { return []; }
 };

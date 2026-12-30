@@ -5,7 +5,7 @@ import { useState } from "react";
 import Modal from "./modal";
 
 const CLIENT_TYPES = ["Retainer", "Project", "Studio"];
-const SHOWCASE = ["Studio Production", "Media Post-Production", "Social Media Development", "YouTube Development", "Creator Representation"];
+const SHOWCASE = ["Studio Production", "Media Post-Production", "Social Media Development", "YouTube Development", "Creator Representation", "Website Maintenance"];
 // the portal modules a client can have (the same keys as lib/services.ts)
 const PORTAL = ([["review", "Review"], ["projects", "Project dashboard"], ["booking", "Studio booking"], ["reports", "Reports"]] as const).filter(([k]) => featureOn(k));
 

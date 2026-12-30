@@ -3,7 +3,7 @@ import { useRouter } from "next/navigation";
 import { useState } from "react";
 
 export const CLIENT_TYPES = ["Retainer", "Project", "Studio"];
-export const SERVICE_LIST = ["Studio Production", "Media Post-Production", "Social Media Development", "YouTube Development", "Creator Representation"];
+export const SERVICE_LIST = ["Studio Production", "Media Post-Production", "Social Media Development", "YouTube Development", "Creator Representation", "Website Maintenance"];
 
 export type ClientDetails = { id: string; name: string; notes: string | null; clientType?: string; logoUrl?: string | null; showcase?: string[]; slackWebhook?: string | null; shows?: string[] };
 
