@@ -110,6 +110,45 @@ export async function createClientChannel(clientId: string): Promise<{ ok: true;
   return { ok: true, name: created.name ?? base };
 }
 
+// The channels the app can see, for linking a client to a channel that already exists. Slack lists a private channel
+// only when the app is a member of it, so a channel shows here once the app has been invited.
+export async function listSlackChannels(): Promise<{ ok: true; channels: { id: string; name: string; member: boolean; linkedTo: string | null }[] } | { ok: false; error: string; status: number }> {
+  const slack = botClient();
+  if (!slack || !slackConfigured()) return { ok: false, error: "Connect the Slack app first (Settings > Integrations).", status: 400 };
+  const linked = new Map((db.prepare("SELECT slack_channel_id AS id, name FROM clients WHERE slack_channel_id IS NOT NULL").all() as { id: string; name: string }[]).map((r) => [r.id, r.name]));
+  const out: { id: string; name: string; member: boolean; linkedTo: string | null }[] = [];
+  let cursor: string | undefined;
+  try {
+    do {
+      const r = await slack.conversations.list({ types: "public_channel,private_channel", exclude_archived: true, limit: 200, cursor });
+      for (const ch of r.channels ?? []) if (ch.id && ch.name) out.push({ id: ch.id, name: ch.name, member: !!ch.is_member, linkedTo: linked.get(ch.id) ?? null });
+      cursor = r.response_metadata?.next_cursor || undefined;
+    } while (cursor && out.length < 1000);
+  } catch (e) {
+    log.error("Slack channel list failed", e);
+    return { ok: false, error: "Slack didn't return the channel list. Check that the app has the groups:read and channels:read permissions and was reinstalled.", status: 502 };
+  }
+  return { ok: true, channels: out.sort((a, b) => a.name.localeCompare(b.name)) };
+}
+
+// Links a client to a channel that already exists. The app must be a member of it, so it can post and read replies.
+export async function linkClientChannel(clientId: string, channelId: string): Promise<{ ok: true; name: string } | { ok: false; error: string; status: number }> {
+  const slack = botClient();
+  if (!slack || !slackConfigured()) return { ok: false, error: "Connect the Slack app first (Settings > Integrations).", status: 400 };
+  const c = db.prepare("SELECT slack_channel_id FROM clients WHERE id = ? AND internal = 0").get(clientId) as { slack_channel_id: string | null } | undefined;
+  if (!c) return { ok: false, error: "not found", status: 404 };
+  if (c.slack_channel_id) return { ok: false, error: "This client already has a Slack channel.", status: 409 };
+  const other = db.prepare("SELECT name FROM clients WHERE slack_channel_id = ?").get(channelId) as { name: string } | undefined;
+  if (other) return { ok: false, error: `That channel is already linked to ${other.name}.`, status: 409 };
+  let info: { name?: string; is_member?: boolean } | undefined;
+  try { info = (await slack.conversations.info({ channel: channelId })).channel as { name?: string; is_member?: boolean } | undefined; }
+  catch (e) { log.error("Slack channel lookup failed", e); return { ok: false, error: "Slack couldn't find that channel. Check the ID.", status: 400 }; }
+  if (!info?.name) return { ok: false, error: "Slack couldn't find that channel. Check the ID.", status: 400 };
+  if (!info.is_member) return { ok: false, error: `Invite the app first: type /invite @Lasting Media Portal in #${info.name}.`, status: 400 };
+  db.prepare("UPDATE clients SET slack_channel_id = ?, slack_channel_name = ? WHERE id = ?").run(channelId, info.name, clientId);
+  return { ok: true, name: info.name };
+}
+
 // Each conversation is a thread in the client's channel. The parent line is posted the first time the conversation needs one.
 // "general" is the General conversation's key.
 export async function postToClientThread(clientId: string, convKey: string, title: string, text: string): Promise<boolean> {
