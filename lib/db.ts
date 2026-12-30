@@ -448,6 +448,12 @@ function open() {
   if (!has("clients", "logo")) db.exec("ALTER TABLE clients ADD COLUMN logo TEXT");
   if (!has("clients", "client_type")) db.exec("ALTER TABLE clients ADD COLUMN client_type TEXT NOT NULL DEFAULT ''");
   if (!has("clients", "slack_webhook")) db.exec("ALTER TABLE clients ADD COLUMN slack_webhook TEXT");
+  if (!has("clients", "slack_channel_id")) db.exec("ALTER TABLE clients ADD COLUMN slack_channel_id TEXT"); // the private Slack channel for this client (Slack app)
+  if (!has("clients", "slack_channel_name")) db.exec("ALTER TABLE clients ADD COLUMN slack_channel_name TEXT");
+  if (!has("client_messages", "slack_ts")) {
+    db.exec("ALTER TABLE client_messages ADD COLUMN slack_ts TEXT"); // channel:ts of a Slack reply, so a redelivered event is stored once
+    db.exec("CREATE UNIQUE INDEX IF NOT EXISTS client_messages_slack_ts ON client_messages(slack_ts)");
+  }
   if (!has("projects", "client")) db.exec("ALTER TABLE projects ADD COLUMN client TEXT");
   if (!has("projects", "description")) db.exec("ALTER TABLE projects ADD COLUMN description TEXT");
   db.exec(`CREATE TABLE IF NOT EXISTS comment_files (

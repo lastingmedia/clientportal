@@ -7,6 +7,7 @@ import { personName } from "./format";
 import { officeOpen } from "./office-hours";
 import { sendClientChat } from "./integrations";
 import { getSetting } from "./settings";
+import { postToClientChannel } from "./slack-app";
 
 export type ChatMessage = { id: string; fromTeam: boolean; body: string; at: number; author: string };
 
@@ -22,7 +23,8 @@ export async function sendToTeam(user: User, clientId: string, body: string): Pr
   db.prepare("INSERT INTO client_messages (id, client_id, author_email, body, created_at, from_team, seen_by_client) VALUES (?, ?, ?, ?, ?, 0, 1)").run(id, clientId, user.email, text, now);
   const who = personName(user.email);
   const c = db.prepare("SELECT name, slack_webhook FROM clients WHERE id = ?").get(clientId) as { name: string; slack_webhook: string | null } | undefined;
-  if (c) void sendClientChat(clientId, c.name, who, text, c.slack_webhook ?? getSetting("slack_webhook")).catch((e) => log.error("client Slack delivery failed", e));
+  // The client's own Slack channel when it has one; otherwise the webhook (client, then global)
+  if (c) void postToClientChannel(clientId, `${who}: ${text}`).then((viaApp) => (viaApp ? null : sendClientChat(clientId, c.name, who, text, c.slack_webhook ?? getSetting("slack_webhook")))).catch((e) => log.error("client Slack delivery failed", e));
   return { ok: true, message: { id, fromTeam: false, body: text, at: now, author: who } };
 }
 
@@ -34,6 +36,7 @@ export async function postTeamReply(user: User, clientId: string, body: string):
   if (!c) return { error: "not found", status: 404 };
   const id = randomUUID(), now = Date.now();
   db.prepare("INSERT INTO client_messages (id, client_id, author_email, body, created_at, from_team, seen_by_team) VALUES (?, ?, ?, ?, ?, 1, 1)").run(id, clientId, user.email, text, now);
+  void postToClientChannel(clientId, `Lasting Media: ${text}`).catch((e) => log.error("reply Slack delivery failed", e)); // the channel keeps the whole conversation
   return { ok: true, message: { id, fromTeam: true, body: text, at: now, author: "Lasting Media" } };
 }
 

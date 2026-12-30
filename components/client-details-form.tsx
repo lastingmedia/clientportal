@@ -1,5 +1,6 @@
 "use client";
 import { useRouter } from "next/navigation";
+import SlackChannelPanel from "./slack-channel-panel";
 import { useState } from "react";
 
 export const CLIENT_TYPES = ["Retainer", "Project", "Studio"];
@@ -92,6 +93,7 @@ export default function ClientDetailsForm({ client }: { client: ClientDetails })
         <fieldset style={{ border: 0, padding: 0, margin: 0, display: "grid", gap: 8 }}>
           <legend style={{ marginBottom: 2 }}>Slack routing</legend>
           <span className="badge">Send this client&apos;s portal chat to a dedicated Slack channel. Leave blank to use the global Slack integration.</span>
+          <SlackChannelPanel clientId={client.id} />
           <label className="field"><span>Slack channel webhook <span className="badge">(optional)</span></span><input type="url" value={slackWebhook} onChange={(e) => setSlackWebhook(e.target.value)} placeholder="https://hooks.slack.com/services/…" /></label>
         </fieldset>
         {err && <span className="err" role="alert">{err}</span>}
