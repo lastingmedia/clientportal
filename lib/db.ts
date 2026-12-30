@@ -454,6 +454,8 @@ function open() {
     db.exec("ALTER TABLE client_messages ADD COLUMN slack_ts TEXT"); // channel:ts of a Slack reply, so a redelivered event is stored once
     db.exec("CREATE UNIQUE INDEX IF NOT EXISTS client_messages_slack_ts ON client_messages(slack_ts)");
   }
+  db.exec("CREATE TABLE IF NOT EXISTS client_conversations (id TEXT PRIMARY KEY, client_id TEXT NOT NULL REFERENCES clients(id) ON DELETE CASCADE, title TEXT NOT NULL, created_by TEXT NOT NULL, created_at INTEGER NOT NULL)");
+  if (!has("client_messages", "conversation_id")) db.exec("ALTER TABLE client_messages ADD COLUMN conversation_id TEXT"); // null = the General conversation
   if (!has("projects", "client")) db.exec("ALTER TABLE projects ADD COLUMN client TEXT");
   if (!has("projects", "description")) db.exec("ALTER TABLE projects ADD COLUMN description TEXT");
   db.exec(`CREATE TABLE IF NOT EXISTS comment_files (
