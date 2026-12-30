@@ -107,7 +107,7 @@ export default function ClientChat({ clientId, initialOpen, initialMessages, hou
         </div>
       ) : (
         <div style={{ textAlign: "center", display: "grid", gap: 4, padding: "6px 0 2px" }}>
-          <div aria-hidden="true" style={{ margin: "0 auto", width: 44, height: 44, borderRadius: "50%", background: "var(--panel-2)", border: "1px solid var(--line)", display: "grid", placeItems: "center", fontWeight: 700, fontSize: 14 }}>LM</div>
+          <img src="/brand/lasting-media-mark.png" alt="" aria-hidden="true" style={{ margin: "0 auto", width: 56, height: 56, objectFit: "contain", borderRadius: "50%", background: "#fff", border: "1px solid var(--line)", padding: 10, boxSizing: "border-box" }} />
           <strong style={{ fontSize: 15 }}>Lasting Media</strong>
           <span className="badge" style={{ margin: 0 }}>Got a question? We&apos;d love to help you!</span>
           <span className="badge" style={{ margin: 0 }}>{status}</span>
