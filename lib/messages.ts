@@ -7,7 +7,7 @@ import { personName } from "./format";
 import { officeOpen } from "./office-hours";
 import { sendClientChat } from "./integrations";
 import { getSetting } from "./settings";
-import { postToClientChannel } from "./slack-app";
+import { postToClientThread } from "./slack-app";
 
 export type ChatMessage = { id: string; fromTeam: boolean; body: string; at: number; author: string };
 export type Conversation = { id: string; title: string; updatedAt: number; last: string | null; lastFromTeam: boolean };
@@ -32,7 +32,7 @@ export async function sendToTeam(user: User, clientId: string, body: string, con
   const label = `${who} (${conv ? conv.title : "General"})`; // the channel shows which conversation a line belongs to
   const c = db.prepare("SELECT name, slack_webhook FROM clients WHERE id = ?").get(clientId) as { name: string; slack_webhook: string | null } | undefined;
   // The client's own Slack channel when it has one; otherwise the webhook (client, then global)
-  if (c) void postToClientChannel(clientId, `${label}: ${text}`).then((viaApp) => (viaApp ? null : sendClientChat(clientId, c.name, label, text, c.slack_webhook ?? getSetting("slack_webhook")))).catch((e) => log.error("client Slack delivery failed", e));
+  if (c) void postToClientThread(clientId, convId ?? "general", conv?.title ?? "General", `${label}: ${text}`).then((viaApp) => (viaApp ? null : sendClientChat(clientId, c.name, label, text, c.slack_webhook ?? getSetting("slack_webhook")))).catch((e) => log.error("client Slack delivery failed", e));
   return { ok: true, message: { id, fromTeam: false, body: text, at: now, author: who } };
 }
 
@@ -46,7 +46,8 @@ export async function postTeamReply(user: User, clientId: string, body: string):
   // A team reply goes into the conversation the client last wrote in
   const last = db.prepare("SELECT conversation_id AS c FROM client_messages WHERE client_id = ? AND from_team = 0 ORDER BY created_at DESC LIMIT 1").get(clientId) as { c: string | null } | undefined;
   db.prepare("INSERT INTO client_messages (id, client_id, author_email, body, created_at, from_team, seen_by_team, conversation_id) VALUES (?, ?, ?, ?, ?, 1, 1, ?)").run(id, clientId, user.email, text, now, last?.c ?? null);
-  void postToClientChannel(clientId, `Lasting Media: ${text}`).catch((e) => log.error("reply Slack delivery failed", e)); // the channel keeps the whole conversation
+  const replyTitle = last?.c ? (db.prepare("SELECT title FROM client_conversations WHERE id = ?").get(last.c) as { title: string } | undefined)?.title ?? "General" : "General";
+  void postToClientThread(clientId, last?.c ?? "general", replyTitle, `Lasting Media: ${text}`).catch((e) => log.error("reply Slack delivery failed", e)); // the reply goes in the conversation's Slack thread
   return { ok: true, message: { id, fromTeam: true, body: text, at: now, author: "Lasting Media" } };
 }
 

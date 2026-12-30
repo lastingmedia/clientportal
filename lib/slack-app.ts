@@ -48,17 +48,25 @@ export function startSlack(): Promise<void> {
     });
     app.error(async (e) => log.error("Slack app error", errCode(e)));
     app.message(async ({ message }) => {
-      const m = message as { channel?: string; user?: string; text?: string; ts?: string; subtype?: string; bot_id?: string };
+      const m = message as { channel?: string; user?: string; text?: string; ts?: string; thread_ts?: string; subtype?: string; bot_id?: string };
       // Only a person's new message in a client channel. Our own posts carry bot_id, and edits and joins carry a subtype.
       if (m.subtype || m.bot_id || !m.user || !m.text || !m.channel || !m.ts) return;
       const c = db.prepare("SELECT id FROM clients WHERE slack_channel_id = ? AND internal = 0").get(m.channel) as { id: string } | undefined;
       if (!c) return;
       const text = clean(m.text);
       if (!text) return;
-      // The reply goes into the conversation the client last wrote in, the same as a reply typed in the portal
-      const last = db.prepare("SELECT conversation_id AS c FROM client_messages WHERE client_id = ? AND from_team = 0 ORDER BY created_at DESC LIMIT 1").get(c.id) as { c: string | null } | undefined;
+      // A reply inside a conversation's thread goes to that conversation. Anything else goes to the conversation the client last wrote in.
+      let convId: string | null | undefined;
+      if (m.thread_ts && m.thread_ts !== m.ts) {
+        const t = db.prepare("SELECT conversation_id AS id FROM client_slack_threads WHERE client_id = ? AND thread_ts = ?").get(c.id, m.thread_ts) as { id: string } | undefined;
+        if (t) convId = t.id === "general" ? null : t.id;
+      }
+      if (convId === undefined) {
+        const last = db.prepare("SELECT conversation_id AS c FROM client_messages WHERE client_id = ? AND from_team = 0 ORDER BY created_at DESC LIMIT 1").get(c.id) as { c: string | null } | undefined;
+        convId = last?.c ?? null;
+      }
       db.prepare(`INSERT OR IGNORE INTO client_messages (id, client_id, author_email, body, created_at, from_team, seen_by_team, seen_by_client, slack_ts, conversation_id)
-        VALUES (?, ?, ?, ?, ?, 1, 1, 0, ?, ?)`).run(randomUUID(), c.id, `slack:${m.user}`, text, Math.round(Number(m.ts) * 1000), `${m.channel}:${m.ts}`, last?.c ?? null);
+        VALUES (?, ?, ?, ?, ?, 1, 1, 0, ?, ?)`).run(randomUUID(), c.id, `slack:${m.user}`, text, Math.round(Number(m.ts) * 1000), `${m.channel}:${m.ts}`, convId);
     });
     await app.start();
     g.__slackApp = app;
@@ -97,6 +105,24 @@ export async function createClientChannel(clientId: string): Promise<{ ok: true;
   db.prepare("UPDATE clients SET slack_channel_id = ?, slack_channel_name = ? WHERE id = ?").run(created.id, created.name ?? base, clientId);
   await slack.chat.postMessage({ channel: created.id, text: `This is the ${c.name} channel for messages with Lasting Media. Messages written in the client portal appear here, and replies here appear in the portal.` }).catch(() => {});
   return { ok: true, name: created.name ?? base };
+}
+
+// Each conversation is a thread in the client's channel. The parent line is posted the first time the conversation needs one.
+// "general" is the General conversation's key.
+export async function postToClientThread(clientId: string, convKey: string, title: string, text: string): Promise<boolean> {
+  const row = db.prepare("SELECT slack_channel_id FROM clients WHERE id = ?").get(clientId) as { slack_channel_id: string | null } | undefined;
+  const slack = botClient();
+  if (!slack || !row?.slack_channel_id) return false;
+  const channel = row.slack_channel_id;
+  const find = () => db.prepare("SELECT thread_ts FROM client_slack_threads WHERE client_id = ? AND conversation_id = ?").get(clientId, convKey) as { thread_ts: string } | undefined;
+  let thread = find();
+  if (!thread) {
+    const parent = await slack.chat.postMessage({ channel, text: clean(`Conversation: ${title}`), unfurl_links: false, unfurl_media: false });
+    db.prepare("INSERT OR IGNORE INTO client_slack_threads (client_id, conversation_id, thread_ts) VALUES (?, ?, ?)").run(clientId, convKey, String(parent.ts));
+    thread = find() ?? { thread_ts: String(parent.ts) };
+  }
+  await slack.chat.postMessage({ channel, thread_ts: thread.thread_ts, text: clean(text), unfurl_links: false, unfurl_media: false });
+  return true;
 }
 
 // Posts a line to a client's channel. Returns false when the client has no channel (the caller can fall back to a webhook).

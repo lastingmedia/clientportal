@@ -456,6 +456,9 @@ function open() {
   }
   db.exec("CREATE TABLE IF NOT EXISTS client_conversations (id TEXT PRIMARY KEY, client_id TEXT NOT NULL REFERENCES clients(id) ON DELETE CASCADE, title TEXT NOT NULL, created_by TEXT NOT NULL, created_at INTEGER NOT NULL)");
   if (!has("client_messages", "conversation_id")) db.exec("ALTER TABLE client_messages ADD COLUMN conversation_id TEXT"); // null = the General conversation
+  // Each conversation (General included, as "general") is a thread in its client's Slack channel
+  db.exec("CREATE TABLE IF NOT EXISTS client_slack_threads (client_id TEXT NOT NULL, conversation_id TEXT NOT NULL, thread_ts TEXT NOT NULL, PRIMARY KEY (client_id, conversation_id))");
+  db.exec("CREATE INDEX IF NOT EXISTS client_slack_threads_ts ON client_slack_threads(client_id, thread_ts)");
   if (!has("projects", "client")) db.exec("ALTER TABLE projects ADD COLUMN client TEXT");
   if (!has("projects", "description")) db.exec("ALTER TABLE projects ADD COLUMN description TEXT");
   db.exec(`CREATE TABLE IF NOT EXISTS comment_files (
