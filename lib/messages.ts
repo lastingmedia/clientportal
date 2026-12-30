@@ -8,7 +8,7 @@ import { officeOpen } from "./office-hours";
 import { sendClientChat } from "./integrations";
 import { getSetting } from "./settings";
 import { postToClientThread } from "./slack-app";
-import { sendMail } from "./mail";
+import { emailClientsOfReply } from "./chat-email";
 
 export type ChatMessage = { id: string; fromTeam: boolean; body: string; at: number; author: string };
 export type Conversation = { id: string; title: string; updatedAt: number; last: string | null; lastFromTeam: boolean };
@@ -101,20 +101,6 @@ export function searchMessages(clientId: string, query: string): { id: string; b
     WHERE m.client_id = ? AND m.body LIKE ? ESCAPE '!' ORDER BY m.created_at DESC LIMIT 30`).all(clientId, like) as
     { id: string; body: string; at: number; fromTeam: number; conversationId: string | null; title: string | null }[];
   return rows.map((r) => ({ id: r.id, body: r.body, at: r.at, fromTeam: r.fromTeam === 1, conversationId: r.conversationId ?? GENERAL, title: r.title ?? "General" }));
-}
-
-// Tells each person on the client that the team has replied. The email has a link only, never the message itself.
-export async function emailClientsOfReply(clientId: string): Promise<void> {
-  const base = (process.env.APP_URL ?? "").replace(/\/$/, "");
-  const people = db.prepare("SELECT email FROM client_members WHERE client_id = ?").all(clientId) as { email: string }[];
-  const link = `${base}/messages?client=${encodeURIComponent(clientId)}`;
-  for (const { email } of people) {
-    try {
-      await sendMail(email, "Lasting Media has replied in your chat",
-        `The Lasting Media team has replied in your chat. Sign in to read it:\n\n${link}`,
-        { cta: { label: "Open your messages", url: link } });
-    } catch (e) { log.error("reply email failed", e); }
-  }
 }
 
 // How many team replies a person's clients have that they haven't opened yet (the Messages badge).

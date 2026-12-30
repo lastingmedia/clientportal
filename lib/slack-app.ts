@@ -4,6 +4,7 @@ import { WebClient } from "@slack/web-api";
 import { db } from "./db";
 import { getSetting, setSetting } from "./settings";
 import { log } from "./log";
+import { emailClientsOfReply } from "./chat-email";
 
 // The Slack app: each client gets a private channel. Portal chat goes to that channel, and replies typed there come back
 // into the client's portal chat. Socket Mode: the server opens the connection to Slack, so no public address is needed.
@@ -65,8 +66,10 @@ export function startSlack(): Promise<void> {
         const last = db.prepare("SELECT conversation_id AS c FROM client_messages WHERE client_id = ? AND from_team = 0 ORDER BY created_at DESC LIMIT 1").get(c.id) as { c: string | null } | undefined;
         convId = last?.c ?? null;
       }
-      db.prepare(`INSERT OR IGNORE INTO client_messages (id, client_id, author_email, body, created_at, from_team, seen_by_team, seen_by_client, slack_ts, conversation_id)
+      const wasUnseen = (db.prepare("SELECT COUNT(*) AS n FROM client_messages WHERE client_id = ? AND from_team = 1 AND seen_by_client = 0").get(c.id) as { n: number }).n > 0;
+      const added = db.prepare(`INSERT OR IGNORE INTO client_messages (id, client_id, author_email, body, created_at, from_team, seen_by_team, seen_by_client, slack_ts, conversation_id)
         VALUES (?, ?, ?, ?, ?, 1, 1, 0, ?, ?)`).run(randomUUID(), c.id, `slack:${m.user}`, text, Math.round(Number(m.ts) * 1000), `${m.channel}:${m.ts}`, convId);
+      if (added.changes > 0 && !wasUnseen) void emailClientsOfReply(c.id); // same rule as a reply typed in the portal
     });
     await app.start();
     g.__slackApp = app;

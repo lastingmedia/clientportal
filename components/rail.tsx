@@ -15,6 +15,18 @@ export default function Rail({ email, owner, role, initial, avatarUrl, services,
   useEffect(() => { document.documentElement.dataset.rail = expanded ? "expanded" : "collapsed"; window.localStorage.setItem("portal-rail", expanded ? "expanded" : "collapsed"); }, [expanded]);
   const path = usePathname();
   const listView = useSearchParams().get("view") === "list";
+  // The Messages count is live: it refreshes every 30 seconds and whenever the page changes
+  const [waiting, setWaiting] = useState(chatWaiting);
+  useEffect(() => { setWaiting(chatWaiting); }, [chatWaiting]);
+  useEffect(() => {
+    if (!chat) return;
+    let alive = true;
+    const pull = () => fetch("/api/messages/unseen", { cache: "no-store" }).then((r) => (r.ok ? r.json() : null))
+      .then((d) => { if (alive && d && typeof d.count === "number") setWaiting(d.count); }).catch(() => {});
+    void pull();
+    const t = setInterval(pull, 30000);
+    return () => { alive = false; clearInterval(t); };
+  }, [chat, path]);
   const review = services.includes("review"); // the team always has it
   // data-tour names the part of the rail the first-visit tour points at ("Studio bookings" is "studio")
   const item = (href: string, icon: IconName, label: string, active: boolean) => (
@@ -33,10 +45,10 @@ export default function Rail({ email, owner, role, initial, avatarUrl, services,
         {studio === "admin" && item("/studio", "mic", "Studio bookings", path.startsWith("/studio"))}
         {!owner && item("/bookings", "mic", "Studio bookings", path.startsWith("/bookings"))}
         {chat && (
-          <Link href="/messages" className={`rail-btn ${path.startsWith("/messages") ? "on" : ""}`} aria-label={chatWaiting ? `Messages, ${chatWaiting} new` : "Messages"} title="Messages" aria-current={path.startsWith("/messages") ? "page" : undefined}>
+          <Link href="/messages" className={`rail-btn ${path.startsWith("/messages") ? "on" : ""}`} aria-label={waiting ? `Messages, ${waiting} new` : "Messages"} title="Messages" aria-current={path.startsWith("/messages") ? "page" : undefined}>
             <span style={{ position: "relative", display: "inline-flex" }}>
               <Icon name="comment" size={22} />
-              {chatWaiting > 0 && <span aria-hidden style={{ position: "absolute", top: -6, right: -8, minWidth: 18, height: 18, borderRadius: 9, background: "var(--accent)", color: "#fff", fontSize: 11, lineHeight: "18px", textAlign: "center", padding: "0 5px" }}>{chatWaiting}</span>}
+              {waiting > 0 && <span aria-hidden style={{ position: "absolute", top: -6, right: -8, minWidth: 18, height: 18, borderRadius: 9, background: "#fff", color: "#000", fontSize: 11, fontWeight: 700, lineHeight: "18px", textAlign: "center", padding: "0 5px" }}>{waiting}</span>}
             </span>
             <span className="rail-label">Messages</span>
           </Link>
