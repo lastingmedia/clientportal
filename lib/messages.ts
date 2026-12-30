@@ -29,7 +29,7 @@ export async function sendToTeam(user: User, clientId: string, body: string, con
   const id = randomUUID(), now = Date.now();
   db.prepare("INSERT INTO client_messages (id, client_id, author_email, body, created_at, from_team, seen_by_client, conversation_id) VALUES (?, ?, ?, ?, ?, 0, 1, ?)").run(id, clientId, user.email, text, now, convId);
   const who = user.name?.trim() || personName(user.email); // the contact name, falling back to the email
-  const label = conv ? `${who} (${conv.title})` : who; // the channel shows which conversation a line belongs to
+  const label = `${who} (${conv ? conv.title : "General"})`; // the channel shows which conversation a line belongs to
   const c = db.prepare("SELECT name, slack_webhook FROM clients WHERE id = ?").get(clientId) as { name: string; slack_webhook: string | null } | undefined;
   // The client's own Slack channel when it has one; otherwise the webhook (client, then global)
   if (c) void postToClientChannel(clientId, `${label}: ${text}`).then((viaApp) => (viaApp ? null : sendClientChat(clientId, c.name, label, text, c.slack_webhook ?? getSetting("slack_webhook")))).catch((e) => log.error("client Slack delivery failed", e));
