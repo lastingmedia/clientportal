@@ -34,21 +34,36 @@ export default function ClientChat({ clientId, initialOpen, initialMessages, hou
   const [query, setQuery] = useState("");
   const [hits, setHits] = useState<Hit[]>([]);
 
+  // The last messages seen for each conversation, so opening one shows them at once while the newest come in behind
+  const cache = useRef<Record<string, ThreadMessage[]>>({ [GENERAL.id]: initialMessages });
+
+  const fetchConv = useCallback((convId: string) => fetch(`/api/messages?clientId=${encodeURIComponent(clientId)}&conversation=${encodeURIComponent(convId)}`, { cache: "no-store" })
+    .then((r) => (r.ok ? r.json() : null)).then((d) => {
+      if (!d?.messages) return null;
+      cache.current[convId] = d.messages;
+      return d;
+    }).catch(() => null), [clientId]);
+
   const load = useCallback(() => {
     const wanted = active;
-    fetch(`/api/messages?clientId=${encodeURIComponent(clientId)}&conversation=${encodeURIComponent(wanted)}`, { cache: "no-store" }).then((r) => (r.ok ? r.json() : null)).then((d) => {
-      if (!d?.messages || activeRef.current !== wanted) return; // ignore a reply for a conversation that is no longer open
+    fetchConv(wanted).then((d) => {
+      if (!d || activeRef.current !== wanted) return; // ignore a reply for a conversation that is no longer open
       setMessages(d.messages); setOpen(d.open);
       if (Array.isArray(d.conversations)) setConvs(d.conversations);
-    }).catch(() => {});
-  }, [clientId, active]);
+    });
+  }, [active, fetchConv]);
   usePolling(load);
   useEffect(() => { load(); }, [load]);
+
+  // Fetch the other conversations in the background, so they open with their messages already there
+  useEffect(() => {
+    for (const c of convs) if (!cache.current[c.id]) void fetchConv(c.id);
+  }, [convs, fetchConv]);
 
   function openConversation(id: string) {
     activeRef.current = id;
     setActive(id);
-    setMessages([]);
+    setMessages(cache.current[id] ?? []);
     setErr("");
     setView("thread");
   }
@@ -88,6 +103,7 @@ export default function ClientChat({ clientId, initialOpen, initialMessages, hou
     setBusy(false);
     if (!r.ok) { setErr(d.error ?? "Couldn't send that. Please try again."); return; }
     setDraft("");
+    if (d.message) cache.current[sentIn] = [...(cache.current[sentIn] ?? []), d.message];
     if (d.message && activeRef.current === sentIn) setMessages((m) => [...m, d.message]);
     setOpen(d.open ?? open);
     load();
